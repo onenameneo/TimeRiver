@@ -89,9 +89,9 @@ struct RootView: View {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--qa-native-tabs") {
                 try? await Task.sleep(for: .seconds(3))
-                selection = .goals
+                withAnimation(.smooth(duration: 0.55)) { selection = .goals }
                 try? await Task.sleep(for: .seconds(3))
-                selection = .timeline
+                withAnimation(.smooth(duration: 0.55)) { selection = .timeline }
             }
             if ProcessInfo.processInfo.arguments.contains("--qa-record-menu") {
                 try? await Task.sleep(for: .seconds(3))
@@ -159,7 +159,11 @@ private struct RiverProminentTabs: View {
                 onRecord()
             } else {
                 isPresented = false
-                selection = destination
+                // 放慢页签切换事务：系统玻璃选中层和 prominent 圆钮的
+                // 融合／分离动画会跟随该曲线，默认时长偏快、缺少弧线感。
+                withAnimation(.smooth(duration: 0.55)) {
+                    selection = destination
+                }
             }
         })
     }
@@ -168,6 +172,17 @@ private struct RiverProminentTabs: View {
         TabView(selection: navigationSelection) {
             Tab("时间流", systemImage: "drop.fill", value: AppTab.timeline) {
                 TimelineHomeView(recordMenuPresented: isPresented)
+                    // iOS 27 上挂在 Tab 自身的 popover 无法呈现；改为锚定到
+                    // 时间流内容底部靠右（开始圆钮位置），弹出、形变、点击
+                    // 外部关闭仍全部由系统 popover 完成。
+                    .popover(isPresented: $isPresented,
+                        attachmentAnchor: .point(UnitPoint(x: 0.87, y: 0.985)),
+                        arrowEdge: .bottom) {
+                        TimerStartMenu(onClose: { isPresented = false },
+                            onStarted: onStarted, maximumHeight: 570)
+                            .frame(width: 320)
+                            .presentationCompactAdaptation(.popover)
+                    }
             }
             Tab("目标", systemImage: "flag", value: AppTab.goals) {
                 GoalsView()
@@ -180,13 +195,6 @@ private struct RiverProminentTabs: View {
                     systemImage: isRecording ? "stop.fill" : "play.fill",
                     value: AppTab.recordAction, role: .prominent) {
                     EmptyView()
-                }
-                .popover(isPresented: $isPresented,
-                    attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    TimerStartMenu(onClose: { isPresented = false },
-                        onStarted: onStarted, maximumHeight: 570)
-                        .frame(width: 320)
-                        .presentationCompactAdaptation(.popover)
                 }
             }
         }

@@ -44,8 +44,8 @@ struct RiverSceneView: UIViewRepresentable {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview-diagnostics") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                    view.evaluateJavaScript("JSON.stringify({progress,target,clock,sceneActive,embedded,camera,W,H})") { result, error in
-                        let message = "native=\(String(describing: self.value)) result=\(String(describing: result)) error=\(String(describing: error))"
+                    view.evaluateJavaScript("JSON.stringify({progress,target,clock,sceneActive,embedded,camera,W,H,cls:document.documentElement.className,body:(b=>({h:b.getBoundingClientRect().height,css:getComputedStyle(b).height}))(document.body),main:(m=>({h:m.getBoundingClientRect().height,css:getComputedStyle(m).height}))(document.querySelector('main')),scene:(s=>({h:s.getBoundingClientRect().height,css:getComputedStyle(s).height,display:getComputedStyle(s).display}))(document.querySelector('.scene'))})") { result, error in
+                        let message = "native=\(String(describing: self.value)) webviewFrame=\(view.frame) result=\(String(describing: result)) error=\(String(describing: error))"
                         try? message.write(toFile: NSTemporaryDirectory() + "river-scene.txt", atomically: true, encoding: .utf8)
                     }
                 }

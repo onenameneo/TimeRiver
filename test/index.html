@@ -7,9 +7,40 @@
 <style>
 :root{--paper:#f5f4ee;--ink:#243d40;--muted:#7b8884;--blue:#237f92;--line:#d9dfd6}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",sans-serif}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:5px}button{touch-action:manipulation}main{max-width:1600px;margin:auto;padding:34px 54px 25px;min-height:100svh;display:flex;flex-direction:column}header{display:flex;align-items:center;justify-content:space-between;padding-bottom:23px;border-bottom:1px solid var(--line)}.brand{font-family:Georgia,serif;font-size:20px;letter-spacing:2px;display:flex;align-items:center;gap:12px}.brand svg{width:26px;height:30px}.eyebrow{font-family:monospace;font-size:10px;letter-spacing:2px;color:var(--muted)}.edition{font-size:11px;letter-spacing:2px;color:var(--muted)}.intro{position:absolute;left:54px;top:42px;z-index:2;pointer-events:none}.intro .eyebrow{color:var(--blue)}h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:42px;font-weight:500;letter-spacing:5px;line-height:1.3;margin:16px 0 13px}.subtitle{font-size:12px;line-height:2.1;letter-spacing:1px;color:var(--muted)}.scene{position:relative;flex:1;min-height:510px;margin:0 -54px}canvas{display:block;width:100%;height:100%;position:absolute;inset:0}.stage-note{position:absolute;right:54px;top:48px;width:180px}.stage-top{display:flex;align-items:center;gap:12px}.stage-number{font-family:Georgia,serif;font-size:47px;font-style:italic;font-weight:400;color:#bac9c2;line-height:1}.stage-label{font-family:"Songti SC",serif;font-size:22px;letter-spacing:4px}.stage-en{font-family:monospace;font-size:9px;letter-spacing:2px;color:var(--muted);margin-top:7px}.stage-note p{font-size:12px;line-height:2;color:var(--muted);margin-top:20px}.scene-foot{position:absolute;bottom:13px;left:54px;right:54px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}.terrain-tag{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted);letter-spacing:1px}.dot{width:5px;height:5px;background:#7f9873;border-radius:50%}.compass{width:55px;height:55px;color:#99a79d}.panel{border-top:1px solid var(--line);padding-top:24px}.timeline{display:grid;grid-template-columns:repeat(6,1fr);position:relative}.timeline:before{content:"";position:absolute;top:8px;left:8.33%;right:8.33%;height:1px;background:var(--line)}.stop{background:none;border:0;color:var(--muted);position:relative;padding:0 4px 18px;display:flex;align-items:center;flex-direction:column;gap:12px}.stop i{display:block;width:17px;height:17px;border-radius:50%;border:1px solid #bccbc1;background:var(--paper);position:relative;transition:background .3s,border .3s}.stop.active i{border-color:var(--blue);background:var(--blue);box-shadow:0 0 0 5px #237f9210}.stop.done i{background:#aec8c1;border-color:#aec8c1}.stop i:after{content:"";position:absolute;width:3px;height:3px;background:var(--paper);left:6px;top:6px;border-radius:50%}.stop strong{font-size:13px;font-weight:400;letter-spacing:2px}.stop.active strong{color:var(--blue);font-weight:600}.stop small{font-family:monospace;font-size:9px;letter-spacing:1px;opacity:.8;margin-top:-5px}.controls{display:flex;align-items:center;gap:20px;padding:12px 0 19px}.play{border:0;background:var(--ink);color:#fff;border-radius:50%;width:40px;height:40px;display:grid;place-items:center;flex-shrink:0}.play svg{width:14px;height:14px}.replay{border:0;background:none;color:var(--muted);padding:8px;display:grid;place-items:center}.replay svg{width:17px;height:17px}.progress-wrap{flex:1;display:flex;align-items:center;gap:20px}input[type=range]{--fill:0%;appearance:none;width:100%;height:3px;background:linear-gradient(to right,var(--blue) var(--fill),#dce2da var(--fill));border-radius:2px;cursor:pointer}input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;background:var(--blue);border:2px solid var(--paper);border-radius:50%;box-shadow:0 0 0 1px var(--blue)}input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--blue);border:2px solid var(--paper);border-radius:50%}.time{font-family:monospace;font-size:10px;color:var(--muted);white-space:nowrap}.speed{border:1px solid var(--line);border-radius:20px;background:none;padding:6px 12px;font-family:monospace;font-size:11px;color:var(--ink);min-width:52px}footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:17px;font-size:9px;letter-spacing:1.5px;color:var(--muted)}.hint{font-family:"Songti SC",serif;font-size:11px;letter-spacing:2px}.live{display:flex;align-items:center;gap:7px}.live:before{content:"";height:4px;width:4px;border-radius:50%;background:#73988a}@media(min-height:900px){.scene{min-height:620px}}@media(min-width:1600px){.scene{min-height:620px}}@media(max-width:700px){main{padding:22px 22px 20px}header{padding-bottom:18px}.brand{font-size:17px}.edition{font-size:9px;letter-spacing:1px}.scene{margin:0 -22px;min-height:510px}.intro{left:22px;top:28px}h1{font-size:30px;margin-top:12px}.subtitle{font-size:10px}.intro .eyebrow{font-size:8px}.stage-note{right:22px;top:33px;width:100px}.stage-number{font-size:32px}.stage-label{font-size:17px;letter-spacing:2px}.stage-top{gap:8px}.stage-en{font-size:7px;letter-spacing:1px}.stage-note p{font-size:10px;line-height:1.9;margin-top:14px}.scene-foot{left:22px;right:22px;bottom:16px}.terrain-tag{font-size:8px;letter-spacing:0}.compass{width:42px;height:42px}.stop strong{font-size:11px;letter-spacing:1px}.stop small{font-size:7px;letter-spacing:0}.controls{gap:10px}.progress-wrap{gap:12px}.time{font-size:9px}.hint{font-size:9px;letter-spacing:1px}footer{font-size:7px;letter-spacing:.5px}.panel{padding-top:20px}}
+
+/* Side-by-side layout + liquid glass panel */
+@media(min-width:1001px){
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:30px;flex:1;min-height:0;align-items:stretch}
+.layout .scene{margin:0;min-height:0}
+.intro{left:0}
+.stage-note{right:0}
+.scene-foot{left:0;right:0}
+.layout .panel .timeline{grid-template-columns:repeat(3,1fr);row-gap:18px}
+.layout .panel .timeline:before{display:none}
+.layout .panel .controls{flex-wrap:wrap;row-gap:10px}
+.layout .panel .progress-wrap{min-width:130px}
+}
+@media(max-width:1000px){.layout{display:block}.layout .panel{margin-top:18px;min-height:180px}}
+.panel{border:1px solid rgba(255,255,255,.66);padding:26px;border-radius:30px;background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,255,255,.4) 55%,rgba(236,245,244,.62));backdrop-filter:blur(24px) saturate(1.7);-webkit-backdrop-filter:blur(24px) saturate(1.7);box-shadow:0 18px 48px rgba(35,63,57,.13),inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(35,63,57,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.panel-body{width:100%;opacity:0;transform:translateY(16px) scale(.96);pointer-events:none;transition:opacity .3s ease,transform .5s cubic-bezier(.34,1.56,.64,1)}
+.panel.expanded .panel-body{opacity:1;transform:none;pointer-events:auto;transition-delay:.14s}
+.start{position:absolute;left:50%;top:50%;translate:-50% -50%;width:88px;height:88px;border-radius:50%;border:1px solid rgba(255,255,255,.78);background:radial-gradient(120% 120% at 32% 26%,rgba(255,255,255,.96),rgba(233,242,240,.55) 55%,rgba(210,232,231,.7));backdrop-filter:blur(16px) saturate(1.6);-webkit-backdrop-filter:blur(16px) saturate(1.6);color:var(--blue);display:grid;place-items:center;box-shadow:0 14px 34px rgba(35,63,57,.18),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -8px 18px rgba(35,127,146,.09);transition:transform .45s cubic-bezier(.34,1.56,.64,1),opacity .28s,box-shadow .3s}
+.start:hover{transform:scale(1.08);box-shadow:0 18px 46px rgba(35,63,57,.24),inset 0 1px 0 rgba(255,255,255,.9)}
+.start:active{transform:scale(.92)}
+.start svg{width:26px;height:26px;margin-left:4px}
+.panel.expanded .start{opacity:0;transform:scale(.25);pointer-events:none;transition:transform .45s cubic-bezier(.55,-.3,.65,.15),opacity .22s}
+.collapse{position:absolute;top:12px;right:12px;width:26px;height:26px;border-radius:50%;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.5);color:var(--muted);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .25s .25s,transform .3s,color .2s}
+.panel.expanded .collapse{opacity:1;pointer-events:auto}
+.collapse:hover{transform:scale(1.12);color:var(--ink)}
+.collapse svg{width:12px;height:12px}
+.ripple{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.95),rgba(168,216,216,.4) 58%,rgba(35,127,146,.16));filter:url(#liquid);animation:rippleOut .9s cubic-bezier(.2,.85,.3,1) forwards,blobMorph 1.1s ease-in-out;pointer-events:none}
+@keyframes rippleOut{0%{transform:scale(.15);opacity:.95}70%{opacity:.45}100%{transform:scale(10);opacity:0}}
+@keyframes blobMorph{0%{border-radius:46% 54% 55% 45%/48% 42% 58% 52%}33%{border-radius:58% 42% 40% 60%/45% 60% 40% 55%}66%{border-radius:42% 58% 60% 40%/56% 44% 56% 44%}100%{border-radius:50%}}
+@media(prefers-reduced-motion:reduce){.panel-body,.start,.collapse{transition:none}.ripple{display:none}}
 /* The native app uses the same model and hides the browser demo controls. */
 html.embedded,html.embedded body{height:100%;margin:0;background:transparent}
 html.embedded main{height:100%;min-height:0;max-width:none;padding:0}
+html.embedded .layout{display:block;height:100%;min-height:0}
 html.embedded .scene{height:100%;min-height:0;flex:none;margin:0}
 html.embedded header,html.embedded .intro,html.embedded .stage-note,html.embedded .scene-foot,html.embedded .panel,html.embedded footer{display:none}
 </style>
@@ -17,13 +48,16 @@ html.embedded header,html.embedded .intro,html.embedded .stage-note,html.embedde
 <body>
 <main>
 <header><div class="brand"><svg viewBox="0 0 30 34" fill="none" aria-hidden="true"><path d="M15 2C12 8 4 15 4 21a11 11 0 0 0 22 0C26 15 18 8 15 2Z" stroke="currentColor" stroke-width="1.3"/><path d="M7 23c4-4 12 4 16-1M9 27c3-2 8 2 12 0" stroke="currentColor" stroke-width="1.2"/></svg>水的来处</div><div class="edition">一方土地 · 六种水的形态</div></header>
+<div class="layout">
 <section class="scene" aria-label="固定土地上的水体演化沙盘">
 <div class="intro"><div class="eyebrow">A SMALL WORLD, IN FLOW</div><h1>从一滴，到一片海。</h1><div class="subtitle">水慢慢聚集，风景慢慢生长。<br>在同一方土地上，看见时间的形状。</div></div>
 <canvas id="world" role="img" aria-label="自然微缩等距沙盘：水滴逐渐汇成水洼、小溪、河流、湖泊和大海">你的浏览器不支持 Canvas，请使用现代浏览器查看沙盘。</canvas>
 <aside class="stage-note" aria-live="polite"><div class="stage-top"><span class="stage-number" id="stageNumber">01</span><div><div class="stage-label" id="stageName">水滴</div><div class="stage-en" id="stageEn">THE DROP</div></div></div><p id="stageDesc">一滴水落下，<br>一切从这里开始。</p></aside>
 <div class="scene-foot"><span class="terrain-tag"><span class="dot"></span>固定地形 / 等距投影 / 连续演化</span><svg class="compass" viewBox="0 0 60 60" fill="none" aria-hidden="true"><path d="M13 36 44 18M15 18 45 36" stroke="currentColor" stroke-width=".7"/><path d="m44 18-7 1 3 5Z" fill="currentColor"/><text x="45" y="15" fill="currentColor" font-size="8" font-family="monospace">N</text><path d="M15 41 30 49 44 41" stroke="currentColor" stroke-width=".6"/></svg></div>
 </section>
-<section class="panel" aria-label="演化控制">
+<section class="panel" id="panel" aria-label="演化控制">
+<button class="start" id="start" aria-label="开始演化并展开面板" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m5 2 9 6-9 6z"/></svg></button>
+<div class="panel-body">
 <nav class="timeline" aria-label="选择演化阶段">
 <button class="stop active" data-stage="0" aria-label="跳转到水滴" aria-current="step"><i></i><strong>水滴</strong><small>DROP</small></button>
 <button class="stop" data-stage="1" aria-label="跳转到水洼"><i></i><strong>水洼</strong><small>PUDDLE</small></button>
@@ -33,7 +67,10 @@ html.embedded header,html.embedded .intro,html.embedded .stage-note,html.embedde
 <button class="stop" data-stage="5" aria-label="跳转到大海"><i></i><strong>大海</strong><small>SEA</small></button>
 </nav>
 <div class="controls"><button class="play" id="play" aria-label="暂停演化"></button><button class="replay" id="replay" aria-label="从头播放" title="从头播放"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6a7 7 0 1 1-1 6M4 2v5h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="progress-wrap"><input id="progress" type="range" min="0" max="1000" step="1" value="0" aria-label="演化进度"><span class="time" id="time">00:00 / 01:00</span></div><button class="speed" id="speed" aria-label="播放速度：1倍">1×</button></div>
+</div>
+<button class="collapse" id="collapse" aria-label="收起控制面板" title="收起面板"><svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m4 2 4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </section>
+</div>
 <footer><span class="live">TIME RIVER · 水体演化实验</span><span class="hint">万物有时，水自成川。</span><span>ISOMETRIC STUDY / 001</span></footer>
 </main>
 <script>
@@ -240,6 +277,16 @@ function draw(){
 function resize(){let bounds=canvas.parentElement.getBoundingClientRect();W=bounds.width;H=bounds.height;let dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scale=embedded?Math.min(W/19,(H-12)/13.3):Math.min(W/(W<700?19.7:23.8),(H-110)/13.4);originX=W*.5;originY=H*(embedded?.58:W<700?.62:.55);draw()}
 function sync(){let current=Math.min(5,Math.floor(progress+.035));if(current!==stage){stage=current;$('stageNumber').textContent=String(stage+1).padStart(2,'0');$('stageName').textContent=stages[stage][0];$('stageEn').textContent=stages[stage][1];$('stageDesc').innerHTML=stages[stage][2];document.querySelectorAll('.stop').forEach((b,i)=>{b.classList.toggle('active',i===stage);b.classList.toggle('done',i<stage);if(i===stage)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});canvas.setAttribute('aria-label',`自然微缩等距沙盘，当前演化阶段：${stages[stage][0]}`)}$('progress').value=Math.round(progress*200);$('progress').style.setProperty('--fill',`${progress*20}%`);$('progress').setAttribute('aria-valuetext',`${stages[stage][0]}，${Math.round(progress*20)}%`);let seconds=Math.floor(progress*12);$('time').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 01:00`;$('play').setAttribute('aria-label',playing?'暂停演化':'播放演化');$('play').innerHTML=playing?'<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg>':'<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m5 2 9 6-9 6z"/></svg>'}
 $('play').addEventListener('click',()=>{target=null;if(progress>=5){progress=0;playing=true}else playing=!playing;sync()});$('replay').addEventListener('click',()=>{target=null;progress=0;clock=0;playing=true;sync()});$('progress').addEventListener('input',e=>{target=null;playing=false;progress=Number(e.target.value)/200;sync();draw()});document.querySelectorAll('.stop').forEach(b=>b.addEventListener('click',()=>{playing=false;target=Number(b.dataset.stage);if(matchMedia('(prefers-reduced-motion: reduce)').matches){progress=target;target=null}sync()}));$('speed').addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;$('speed').textContent=`${speed}×`;$('speed').setAttribute('aria-label',`播放速度：${speed}倍`)});
+// The start button expands the glass panel with a liquid ripple, then begins the evolution.
+const panel=$('panel'),startBtn=$('start');
+startBtn.addEventListener('click',()=>{
+  if(panel.classList.contains('expanded'))return;
+  panel.classList.add('expanded');startBtn.setAttribute('aria-expanded','true');
+  const ripple=document.createElement('span');ripple.className='ripple';panel.appendChild(ripple);
+  setTimeout(()=>ripple.remove(),1100);
+  if(!embedded&&!matchMedia('(prefers-reduced-motion: reduce)').matches){if(progress>=5)progress=0;target=null;playing=true;sync()}
+});
+$('collapse').addEventListener('click',()=>{panel.classList.remove('expanded');startBtn.setAttribute('aria-expanded','false')});
 let lastSync=0,lastDraw=0;function frame(now){if(embedded&&now-lastDraw<32){requestAnimationFrame(frame);return}lastDraw=now;let dt=last?Math.min((now-last)/1000,.05):0;last=now;if(!document.hidden&&sceneActive){if(!quietMotion()&&(playing||embedded))clock+=dt*speed;camera=quietMotion()?cameraTarget:mix(camera,cameraTarget,1-Math.exp(-dt*12));if(target!==null){progress=mix(progress,target,1-Math.exp(-dt*4.8));if(Math.abs(progress-target)<.002){progress=target;target=null}}else if(playing){progress=Math.min(5,progress+dt*speed/12);if(progress===5)playing=false}if(!embedded&&now-lastSync>80){sync();lastSync=now}if(!quietMotion()||playing||target!==null)draw()}requestAnimationFrame(frame)}
 if(embedded){
   window.setRiverPresentation=(scroll,active,reduced)=>{cameraTarget=clamp(Number(scroll)||0,0,1);sceneActive=!!active;nativeReduced=!!reduced;if(quietMotion()){camera=cameraTarget;clock=0;if(target!==null){progress=target;target=null}draw()}};
@@ -247,5 +294,6 @@ if(embedded){
 }
 new ResizeObserver(resize).observe(canvas.parentElement);sync();resize();requestAnimationFrame(frame);
 </script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="liquid" x="-50%" y="-50%" width="200%" height="200%"><feTurbulence type="fractalNoise" baseFrequency="0.015 0.028" numOctaves="2" seed="7" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="30" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
 </body>
 </html>
