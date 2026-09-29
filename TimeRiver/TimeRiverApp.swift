@@ -152,6 +152,7 @@ private struct RiverProminentTabs: View {
     let isRecording: Bool
     let onRecord: () -> Void
     let onStarted: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var navigationSelection: Binding<AppTab> {
         Binding(get: { selection }, set: { destination in
@@ -160,8 +161,10 @@ private struct RiverProminentTabs: View {
             } else {
                 isPresented = false
                 // 放慢页签切换事务：系统玻璃选中层和 prominent 圆钮的
-                // 融合／分离动画会跟随该曲线，默认时长偏快、缺少弧线感。
-                withAnimation(.smooth(duration: 0.55)) {
+                // 融合／分离动画会跟随该曲线；新页面的入场动效
+                // (riverPageEnter) 也跟随同一事务，避免指示器在滑、
+                // 页面却瞬时替换的割裂感。
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.55)) {
                     selection = destination
                 }
             }
@@ -183,12 +186,13 @@ private struct RiverProminentTabs: View {
                             .frame(width: 320)
                             .presentationCompactAdaptation(.popover)
                     }
+                    .riverPageEnter()
             }
             Tab("目标", systemImage: "flag", value: AppTab.goals) {
-                GoalsView()
+                GoalsView().riverPageEnter()
             }
             Tab("回顾", systemImage: "chart.bar.xaxis", value: AppTab.insights) {
-                InsightsView()
+                InsightsView().riverPageEnter()
             }
             if selection == .timeline {
                 Tab(isRecording ? "结束并保存" : "开始记录",

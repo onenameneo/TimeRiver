@@ -57,6 +57,41 @@ struct AuroraBackground: View {
     }
 }
 
+/// 页签切换时新页面的入场动效：淡入 ＋ 轻微上移。
+///
+/// 原生 `TabView` 的内容切换是系统独占的瞬时替换，无法插入容器级
+/// transition。改为在页面出现的瞬间翻转 `appeared` 标记，该状态变化
+/// 会跟随外层 `withAnimation` 包裹 `selection` 的事务一起动画，从而
+/// 让页面切换有动效，同时保留系统对 Tab 栏（含 prominent 圆钮）的
+/// 完整所有权。`onDisappear` 重置标记，保证每次切回都会重放入场。
+struct RiverPageEnter: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(appeared ? 1 : 0)
+            .offset(y: reduceMotion ? 0 : (appeared ? 0 : 24))
+            .onAppear { enter() }
+            .onDisappear { appeared = false }
+    }
+
+    private func enter() {
+        guard !appeared else { return }
+        // 自带动画事务，不依赖外层 withAnimation(selection) 是否传导到
+        // onAppear —— 那种依赖在部分系统版本上不可靠，页面会瞬时出现。
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) {
+            appeared = true
+        }
+    }
+}
+
+extension View {
+    func riverPageEnter() -> some View {
+        modifier(RiverPageEnter())
+    }
+}
+
 struct RiverPressStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
