@@ -1,0 +1,220 @@
+import SwiftData
+import SwiftUI
+
+struct RecordRow: View {
+    let entry: TimeEntry
+    let interval: DateInterval
+    let category: ActivityCategory?
+    let subcategory: ActivitySubcategory?
+    let goal: Goal?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: category?.symbol ?? entry.kind.symbol)
+                .foregroundStyle(category?.color.color ?? entry.kind.color.color)
+                .frame(width: 36, height: 36)
+                .background((category?.color.color ?? entry.kind.color.color).opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(category?.title ?? entry.title).font(.subheadline.weight(.semibold))
+                    if let subcategory { Text("· \(subcategory.title)").font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft) }
+                }
+                Text(timeText).font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                if let goal { Text(goal.title).font(.caption2).foregroundStyle(goal.color.color) }
+            }
+            Spacer(minLength: 4)
+            Text(durationLabel(TimeMath.seconds(entry, in: interval)))
+                .font(.caption.weight(.semibold)).foregroundStyle(TimeRiverTheme.ink)
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var timeText: String {
+        guard let end = entry.endedAt else { return "正在计时" }
+        if Calendar.current.isDate(entry.startedAt, inSameDayAs: end) {
+            return "\(entry.startedAt.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
+        }
+        return "\(entry.startedAt.formatted(.dateTime.month().day().hour().minute())) – \(end.formatted(.dateTime.month().day().hour().minute()))"
+    }
+}
+
+struct TimerStartSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \ActivityCategory.sortOrder) private var categories: [ActivityCategory]
+    @Query private var subcategories: [ActivitySubcategory]
+    @Query(sort: \Goal.createdAt) private var goals: [Goal]
+    @Query private var entries: [TimeEntry]
+    @State private var categoryID: UUID?
+    @State private var subcategoryID: UUID?
+    @State private var goalID: UUID?
+
+    private var selectedCategory: ActivityCategory? { categories.first { $0.id == categoryID } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("活动") {
+                    Picker("大类", selection: $categoryID) {
+                        Text("选择分类").tag(UUID?.none)
+                        ForEach(categories, id: \.id) { category in
+                            Label(category.title, systemImage: category.symbol).tag(Optional(category.id))
+                        }
+                    }
+                    .onChange(of: categoryID) { _, _ in subcategoryID = nil }
+                    if let categoryID {
+                        Picker("子类（可选）", selection: $subcategoryID) {
+                            Text("不细分").tag(UUID?.none)
+                            ForEach(subcategories.filter { $0.categoryID == categoryID }, id: \.id) { child in
+                                Text(child.title).tag(Optional(child.id))
+                            }
+                        }
+                    }
+                }
+                if !goals.isEmpty {
+                    Section("目标（可选）") {
+                        Picker("关联目标", selection: $goalID) {
+                            Text("不关联").tag(UUID?.none)
+                            ForEach(goals, id: \.id) { goal in Text(goal.title).tag(Optional(goal.id)) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("开始记录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("开始") { start() }.disabled(selectedCategory == nil || entries.contains { $0.isActive })
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func start() {
+        guard let category = selectedCategory, !entries.contains(where: { $0.isActive }) else { return }
+        let legacy = ActivityKind(rawValue: category.legacyKey ?? "") ?? .life
+        let entry = TimeEntry(title: category.title, kind: legacy,
+            categoryID: category.id, subcategoryID: subcategoryID, goalID: goalID)
+        entry.kindRawValue = category.legacyKey ?? "custom"
+        entry.goalTitle = goals.first { $0.id == goalID }?.title
+        modelContext.insert(entry)
+        try? modelContext.save()
+        dismiss()
+    }
+}
+
+struct EntryFormView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \ActivityCategory.sortOrder) private var categories: [ActivityCategory]
+    @Query private var subcategories: [ActivitySubcategory]
+    @Query(sort: \Goal.createdAt) private var goals: [Goal]
+    @Query private var entries: [TimeEntry]
+
+    let entry: TimeEntry?
+    @State private var categoryID: UUID?
+    @State private var subcategoryID: UUID?
+    @State private var goalID: UUID?
+    @State private var startedAt: Date
+    @State private var endedAt: Date
+
+    init(entry: TimeEntry? = nil, suggestedDate: Date = .now) {
+        self.entry = entry
+        let proposedEnd = Calendar.current.isDateInToday(suggestedDate) ? Date.now :
+            (Calendar.current.date(bySettingHour: 13, minute: 0, second: 0, of: suggestedDate) ?? suggestedDate)
+        _startedAt = State(initialValue: entry?.startedAt ?? proposedEnd.addingTimeInterval(-3600))
+        _endedAt = State(initialValue: entry?.endedAt ?? proposedEnd)
+        _categoryID = State(initialValue: entry?.categoryID ?? defaultCategories.first(where: { $0.kind.rawValue == entry?.kindRawValue })?.id)
+        _subcategoryID = State(initialValue: entry?.subcategoryID)
+        _goalID = State(initialValue: entry?.goalID)
+    }
+
+    private var selectedCategory: ActivityCategory? { categories.first { $0.id == categoryID } }
+    private var conflict: TimeEntry? {
+        guard endedAt > startedAt else { return nil }
+        return TimeMath.conflict(start: startedAt, end: endedAt, entries: entries, excluding: entry?.id)
+    }
+    private var error: String? {
+        if selectedCategory == nil { return "请选择大类" }
+        if endedAt <= startedAt { return "结束时间必须晚于开始时间" }
+        if endedAt > .now { return "结束时间不能在未来" }
+        if let conflict {
+            let start = conflict.startedAt.formatted(.dateTime.month().day().hour().minute())
+            let end = (conflict.endedAt ?? .now).formatted(.dateTime.month().day().hour().minute())
+            return "与“\(conflict.title)”（\(start) – \(end)）重叠"
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("活动") {
+                    Picker("大类", selection: $categoryID) {
+                        Text("选择分类").tag(UUID?.none)
+                        ForEach(categories, id: \.id) { category in
+                            Label(category.title, systemImage: category.symbol).tag(Optional(category.id))
+                        }
+                    }
+                    .onChange(of: categoryID) { _, _ in subcategoryID = nil }
+                    if let categoryID {
+                        Picker("子类（可选）", selection: $subcategoryID) {
+                            Text("不细分").tag(UUID?.none)
+                            ForEach(subcategories.filter { $0.categoryID == categoryID }, id: \.id) { child in
+                                Text(child.title).tag(Optional(child.id))
+                            }
+                        }
+                    }
+                }
+                Section("时间") {
+                    DatePicker("开始", selection: $startedAt, displayedComponents: [.date, .hourAndMinute])
+                    DatePicker("结束", selection: $endedAt, displayedComponents: [.date, .hourAndMinute])
+                    if endedAt > startedAt {
+                        LabeledContent("时长", value: durationLabel(endedAt.timeIntervalSince(startedAt)))
+                    }
+                }
+                if !goals.isEmpty {
+                    Section("目标（可选）") {
+                        Picker("关联目标", selection: $goalID) {
+                            Text("不关联").tag(UUID?.none)
+                            ForEach(goals, id: \.id) { goal in Text(goal.title).tag(Optional(goal.id)) }
+                        }
+                    }
+                }
+                if let error {
+                    Section { Text(error).font(.footnote).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle(entry == nil ? "补记" : "编辑记录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }.disabled(error != nil)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        guard error == nil, let category = selectedCategory else { return }
+        let legacy = ActivityKind(rawValue: category.legacyKey ?? "") ?? .life
+        let target = entry ?? TimeEntry(title: category.title, kind: legacy)
+        target.title = category.title
+        target.kindRawValue = category.legacyKey ?? "custom"
+        target.categoryID = category.id
+        target.subcategoryID = subcategoryID
+        target.goalID = goalID
+        target.goalTitle = goals.first { $0.id == goalID }?.title
+        target.startedAt = startedAt
+        target.endedAt = endedAt
+        if entry == nil { modelContext.insert(target) }
+        try? modelContext.save()
+        dismiss()
+    }
+}

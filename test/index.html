@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>水的来处 · 一方土地的演化</title>
+<style>
+:root{--paper:#f5f4ee;--ink:#243d40;--muted:#7b8884;--blue:#237f92;--line:#d9dfd6}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",sans-serif}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:5px}button{touch-action:manipulation}main{max-width:1600px;margin:auto;padding:34px 54px 25px;min-height:100svh;display:flex;flex-direction:column}header{display:flex;align-items:center;justify-content:space-between;padding-bottom:23px;border-bottom:1px solid var(--line)}.brand{font-family:Georgia,serif;font-size:20px;letter-spacing:2px;display:flex;align-items:center;gap:12px}.brand svg{width:26px;height:30px}.eyebrow{font-family:monospace;font-size:10px;letter-spacing:2px;color:var(--muted)}.edition{font-size:11px;letter-spacing:2px;color:var(--muted)}.intro{position:absolute;left:54px;top:42px;z-index:2;pointer-events:none}.intro .eyebrow{color:var(--blue)}h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:42px;font-weight:500;letter-spacing:5px;line-height:1.3;margin:16px 0 13px}.subtitle{font-size:12px;line-height:2.1;letter-spacing:1px;color:var(--muted)}.scene{position:relative;flex:1;min-height:510px;margin:0 -54px}canvas{display:block;width:100%;height:100%;position:absolute;inset:0}.stage-note{position:absolute;right:54px;top:48px;width:180px}.stage-top{display:flex;align-items:center;gap:12px}.stage-number{font-family:Georgia,serif;font-size:47px;font-style:italic;font-weight:400;color:#bac9c2;line-height:1}.stage-label{font-family:"Songti SC",serif;font-size:22px;letter-spacing:4px}.stage-en{font-family:monospace;font-size:9px;letter-spacing:2px;color:var(--muted);margin-top:7px}.stage-note p{font-size:12px;line-height:2;color:var(--muted);margin-top:20px}.scene-foot{position:absolute;bottom:13px;left:54px;right:54px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}.terrain-tag{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted);letter-spacing:1px}.dot{width:5px;height:5px;background:#7f9873;border-radius:50%}.compass{width:55px;height:55px;color:#99a79d}.panel{border-top:1px solid var(--line);padding-top:24px}.timeline{display:grid;grid-template-columns:repeat(6,1fr);position:relative}.timeline:before{content:"";position:absolute;top:8px;left:8.33%;right:8.33%;height:1px;background:var(--line)}.stop{background:none;border:0;color:var(--muted);position:relative;padding:0 4px 18px;display:flex;align-items:center;flex-direction:column;gap:12px}.stop i{display:block;width:17px;height:17px;border-radius:50%;border:1px solid #bccbc1;background:var(--paper);position:relative;transition:background .3s,border .3s}.stop.active i{border-color:var(--blue);background:var(--blue);box-shadow:0 0 0 5px #237f9210}.stop.done i{background:#aec8c1;border-color:#aec8c1}.stop i:after{content:"";position:absolute;width:3px;height:3px;background:var(--paper);left:6px;top:6px;border-radius:50%}.stop strong{font-size:13px;font-weight:400;letter-spacing:2px}.stop.active strong{color:var(--blue);font-weight:600}.stop small{font-family:monospace;font-size:9px;letter-spacing:1px;opacity:.8;margin-top:-5px}.controls{display:flex;align-items:center;gap:20px;padding:12px 0 19px}.play{border:0;background:var(--ink);color:#fff;border-radius:50%;width:40px;height:40px;display:grid;place-items:center;flex-shrink:0}.play svg{width:14px;height:14px}.replay{border:0;background:none;color:var(--muted);padding:8px;display:grid;place-items:center}.replay svg{width:17px;height:17px}.progress-wrap{flex:1;display:flex;align-items:center;gap:20px}input[type=range]{--fill:0%;appearance:none;width:100%;height:3px;background:linear-gradient(to right,var(--blue) var(--fill),#dce2da var(--fill));border-radius:2px;cursor:pointer}input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;background:var(--blue);border:2px solid var(--paper);border-radius:50%;box-shadow:0 0 0 1px var(--blue)}input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--blue);border:2px solid var(--paper);border-radius:50%}.time{font-family:monospace;font-size:10px;color:var(--muted);white-space:nowrap}.speed{border:1px solid var(--line);border-radius:20px;background:none;padding:6px 12px;font-family:monospace;font-size:11px;color:var(--ink);min-width:52px}footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:17px;font-size:9px;letter-spacing:1.5px;color:var(--muted)}.hint{font-family:"Songti SC",serif;font-size:11px;letter-spacing:2px}.live{display:flex;align-items:center;gap:7px}.live:before{content:"";height:4px;width:4px;border-radius:50%;background:#73988a}@media(min-height:900px){.scene{min-height:620px}}@media(min-width:1600px){.scene{min-height:620px}}@media(max-width:700px){main{padding:22px 22px 20px}header{padding-bottom:18px}.brand{font-size:17px}.edition{font-size:9px;letter-spacing:1px}.scene{margin:0 -22px;min-height:510px}.intro{left:22px;top:28px}h1{font-size:30px;margin-top:12px}.subtitle{font-size:10px}.intro .eyebrow{font-size:8px}.stage-note{right:22px;top:33px;width:100px}.stage-number{font-size:32px}.stage-label{font-size:17px;letter-spacing:2px}.stage-top{gap:8px}.stage-en{font-size:7px;letter-spacing:1px}.stage-note p{font-size:10px;line-height:1.9;margin-top:14px}.scene-foot{left:22px;right:22px;bottom:16px}.terrain-tag{font-size:8px;letter-spacing:0}.compass{width:42px;height:42px}.stop strong{font-size:11px;letter-spacing:1px}.stop small{font-size:7px;letter-spacing:0}.controls{gap:10px}.progress-wrap{gap:12px}.time{font-size:9px}.hint{font-size:9px;letter-spacing:1px}footer{font-size:7px;letter-spacing:.5px}.panel{padding-top:20px}}
+/* The native app uses the same model and hides the browser demo controls. */
+html.embedded,html.embedded body{height:100%;margin:0;background:transparent}
+html.embedded main{height:100%;min-height:0;max-width:none;padding:0}
+html.embedded .scene{height:100%;min-height:0;flex:none;margin:0}
+html.embedded header,html.embedded .intro,html.embedded .stage-note,html.embedded .scene-foot,html.embedded .panel,html.embedded footer{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 30 34" fill="none" aria-hidden="true"><path d="M15 2C12 8 4 15 4 21a11 11 0 0 0 22 0C26 15 18 8 15 2Z" stroke="currentColor" stroke-width="1.3"/><path d="M7 23c4-4 12 4 16-1M9 27c3-2 8 2 12 0" stroke="currentColor" stroke-width="1.2"/></svg>水的来处</div><div class="edition">一方土地 · 六种水的形态</div></header>
+<section class="scene" aria-label="固定土地上的水体演化沙盘">
+<div class="intro"><div class="eyebrow">A SMALL WORLD, IN FLOW</div><h1>从一滴，到一片海。</h1><div class="subtitle">水慢慢聚集，风景慢慢生长。<br>在同一方土地上，看见时间的形状。</div></div>
+<canvas id="world" role="img" aria-label="自然微缩等距沙盘：水滴逐渐汇成水洼、小溪、河流、湖泊和大海">你的浏览器不支持 Canvas，请使用现代浏览器查看沙盘。</canvas>
+<aside class="stage-note" aria-live="polite"><div class="stage-top"><span class="stage-number" id="stageNumber">01</span><div><div class="stage-label" id="stageName">水滴</div><div class="stage-en" id="stageEn">THE DROP</div></div></div><p id="stageDesc">一滴水落下，<br>一切从这里开始。</p></aside>
+<div class="scene-foot"><span class="terrain-tag"><span class="dot"></span>固定地形 / 等距投影 / 连续演化</span><svg class="compass" viewBox="0 0 60 60" fill="none" aria-hidden="true"><path d="M13 36 44 18M15 18 45 36" stroke="currentColor" stroke-width=".7"/><path d="m44 18-7 1 3 5Z" fill="currentColor"/><text x="45" y="15" fill="currentColor" font-size="8" font-family="monospace">N</text><path d="M15 41 30 49 44 41" stroke="currentColor" stroke-width=".6"/></svg></div>
+</section>
+<section class="panel" aria-label="演化控制">
+<nav class="timeline" aria-label="选择演化阶段">
+<button class="stop active" data-stage="0" aria-label="跳转到水滴" aria-current="step"><i></i><strong>水滴</strong><small>DROP</small></button>
+<button class="stop" data-stage="1" aria-label="跳转到水洼"><i></i><strong>水洼</strong><small>PUDDLE</small></button>
+<button class="stop" data-stage="2" aria-label="跳转到小溪"><i></i><strong>小溪</strong><small>STREAM</small></button>
+<button class="stop" data-stage="3" aria-label="跳转到河流"><i></i><strong>河流</strong><small>RIVER</small></button>
+<button class="stop" data-stage="4" aria-label="跳转到湖泊"><i></i><strong>湖泊</strong><small>LAKE</small></button>
+<button class="stop" data-stage="5" aria-label="跳转到大海"><i></i><strong>大海</strong><small>SEA</small></button>
+</nav>
+<div class="controls"><button class="play" id="play" aria-label="暂停演化"></button><button class="replay" id="replay" aria-label="从头播放" title="从头播放"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6a7 7 0 1 1-1 6M4 2v5h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="progress-wrap"><input id="progress" type="range" min="0" max="1000" step="1" value="0" aria-label="演化进度"><span class="time" id="time">00:00 / 01:00</span></div><button class="speed" id="speed" aria-label="播放速度：1倍">1×</button></div>
+</section>
+<footer><span class="live">TIME RIVER · 水体演化实验</span><span class="hint">万物有时，水自成川。</span><span>ISOMETRIC STUDY / 001</span></footer>
+</main>
+<script>
+'use strict';
+// A single immutable height field. Every stage clips its water against this same mesh.
+const canvas=document.getElementById('world'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id),clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{let t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+const stages=[['水滴','THE DROP','一滴水落下，<br>一切从这里开始。'],['水洼','THE PUDDLE','低处接住了雨，<br>积攒起第一片天空。'],['小溪','THE STREAM','水寻着地势，<br>在山间走出细细的路。'],['河流','THE RIVER','细流相逢，奔向远方。<br>河岸之间，有了方向。'],['湖泊','THE LAKE','水在开阔处停留，<br>山与树，有了倒影。'],['大海','THE SEA','岸线渐远，群山成岛。<br>一滴水，终于成为海。']];
+const embedded=document.documentElement.classList.contains('embedded');
+let W=0,H=0,scale=1,originX=0,originY=0,progress=0,target=null,playing=!embedded&&!matchMedia('(prefers-reduced-motion: reduce)').matches,speed=1,last=0,clock=0,stage=-1;
+const N=40,SIZE=10,STEP=SIZE/N,vertices=[],triangles=[],trees=[],rocks=[];
+function noise(x,z){return Math.sin(x*27.13+z*91.7)*Math.cos(x*12.71-z*41.3)}
+function channel(z){return -.65+Math.sin(z*.9)*.78+z*.19}
+function bed(z){return .06+(5-z)*.066}
+function height(x,z){let d=Math.abs(x-channel(z));let hills=1.8*Math.exp(-((x+3.0)**2/3.5+(z+2.5)**2/5))+1.45*Math.exp(-((x-2.5)**2/3.2+(z+2.6)**2/4.8))+.55*Math.exp(-((x+3.4)**2/3+(z-2.3)**2/3));let basin=1-.55*Math.exp(-((x-.5)**2/6+(z-2)**2/4));return bed(z)-.13+( .49+hills)*smooth(.1,1.45,d)*basin}
+for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){let z=-5+j*STEP,center=channel(z),x=i<=N/2?mix(-5,center,i/(N/2)):mix(center,5,(i-N/2)/(N/2));vertices.push({x,z,y:height(x,z)})}
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){let a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;triangles.push([vertices[a],vertices[b],vertices[(i+j)%2?c:d]],[vertices[(i+j)%2?b:a],vertices[d],vertices[c]])}
+function color(r,g,b,k=1){return `rgb(${Math.round(r*k)},${Math.round(g*k)},${Math.round(b*k)})`}
+function project(p){return{x:originX+(p.x-p.z)*.8660254*scale,y:originY+((p.x+p.z)*.5-p.y)*scale}}
+function polygon(points,fill,stroke){if(points.length<3)return;ctx.beginPath();points.forEach((p,i)=>{let q=project(p);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.45;ctx.stroke()}}
+function addFace(faces,points,fill,bias=0){let mid=points.reduce((a,p)=>({x:a.x+p.x/points.length,z:a.z+p.z/points.length,y:a.y+p.y/points.length}),{x:0,z:0,y:0});faces.push({points,fill,depth:mid.x+mid.z+mid.y*.014+bias})}
+function waterAt(x,z,p){let length=mix(.03,1.15,smooth(0,1,p))+5.3*smooth(1,2,p)+4*smooth(2,3,p);let width=.57*smooth(.12,1,p)-.32*smooth(1,2,p)+.43*smooth(2,3,p)+.6*smooth(3,4,p);let start=-3.5;let river=Math.max(Math.abs(x-channel(z))-width, start-z-.42, z-(start+length));let pond=(Math.hypot((x-channel(start))/.8,(z-start)/.7)-1)*.7;river=mix(pond,river,smooth(1,1.8,p));if(p<1)river=pond+(1-smooth(.1,1,p))*.74;let lake=Math.hypot((x-.25)/3.1,(z-1.8)/2.7)-smooth(3,4,p);let mask=Math.min(river,lake*2.3+(1-smooth(3,4,p))*8);mask=mix(mask,-10,smooth(4,5,p));let surface=bed(z)+.035+.12*smooth(2,3,p);surface=mix(surface,Math.max(surface,.71),smooth(3,4,p));surface=mix(surface,1.57,smooth(4,5,p));return {surface,mask}}
+function waterClip(tri,p){let input=tri.map(v=>{let w=waterAt(v.x,v.z,p);return {...v,level:w.surface,d:Math.max(v.y-w.surface,w.mask)}}),out=[];for(let i=0;i<3;i++){let a=input[i],b=input[(i+1)%3];if(a.d<=0)out.push({x:a.x,z:a.z,y:a.level+.008,ground:a.y});if((a.d<=0)!==(b.d<=0)){let t=a.d/(a.d-b.d);out.push({x:mix(a.x,b.x,t),z:mix(a.z,b.z,t),y:mix(a.level,b.level,t)+.008,ground:mix(a.y,b.y,t)})}}return out}
+// Smooth vertex lighting keeps a detailed silhouette without visible triangulation.
+function groundAt(x,z){
+  const row=clamp(Math.floor((z+5)/STEP),0,N-1);
+  for(let i=row*N*2;i<(row+1)*N*2;i++){
+    const [a,b,c]=triangles[i],det=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);
+    const u=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/det,v=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/det;
+    if(u>=-1e-7&&v>=-1e-7&&u+v<=1+1e-7)return a.y*u+b.y*v+c.y*(1-u-v);
+  }
+  return height(x,z);
+}
+function blend(a,b,t){return a.map((v,i)=>mix(v,b[i],clamp(t)))}
+function lit(base,nx,ny,nz){const length=Math.hypot(nx,ny,nz)||1,diffuse=Math.max(0,(-nx*.42+ny*.82-nz*.38)/length),light=.73+.29*diffuse;return base.map(v=>clamp(v*light/255))}
+function landShade(x,z){
+  const e=.025,dx=(height(x+e,z)-height(x-e,z))/(2*e),dz=(height(x,z+e)-height(x,z-e))/(2*e),h=height(x,z);
+  const sand=1-smooth(.27,.83,Math.abs(x-channel(z)));
+  let base=blend([161,187,132],[110,151,111],smooth(.7,2.7,h)*.55);
+  base=blend(base,[201,191,149],sand*.85);
+  return lit(base,-dx,1,-dz);
+}
+for(const v of vertices)v.shade=landShade(v.x,v.z);
+function ellipsoid(faces,x,y,z,rx,ry,rz,base,segments=12,rings=8){
+  const point=(j,i)=>{const t=Math.PI*j/rings,a=Math.PI*2*i/segments,nx=Math.sin(t)*Math.cos(a),ny=Math.cos(t),nz=Math.sin(t)*Math.sin(a);return{x:x+rx*nx,y:y+ry*ny,z:z+rz*nz,shade:lit(base,nx/rx,ny/ry,nz/rz)}};
+  for(let j=0;j<rings;j++)for(let i=0;i<segments;i++){const a=point(j,i),b=point(j,i+1),c=point(j+1,i+1),d=point(j+1,i);if(j>0)addFace(faces,[a,b,c],'#829f72');if(j<rings-1)addFace(faces,[a,c,d],'#829f72')}
+}
+function rod(faces,a,b,r,base,endRadius=r){
+  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,len=Math.hypot(dx,dy,dz),axis=[dx/len,dy/len,dz/len];
+  let u=Math.abs(axis[1])<.9?[axis[2],0,-axis[0]]:[1,0,0],ul=Math.hypot(...u);u=u.map(v=>v/ul);const v=[axis[1]*u[2]-axis[2]*u[1],axis[2]*u[0]-axis[0]*u[2],axis[0]*u[1]-axis[1]*u[0]];
+  const ring=(p,radius,i)=>{const angle=i*Math.PI/4,n=u.map((q,k)=>q*Math.cos(angle)+v[k]*Math.sin(angle));return{x:p.x+radius*n[0],y:p.y+radius*n[1],z:p.z+radius*n[2],shade:lit(base,...n)}};
+  for(let i=0;i<8;i++)addFace(faces,[ring(a,r,i),ring(a,r,i+1),ring(b,endRadius,i+1),ring(b,endRadius,i)],'#8c7353');
+  addFace(faces,Array.from({length:8},(_,i)=>ring(b,endRadius,i)),'#a28b66');
+}
+function pineCrown(faces,x,y,z,s,base){
+  const profile=[[0,.2],[.08,.34],[.24,.3],[.52,.22],[.8,.12],[1,0]],segments=14;
+  for(let j=0;j<profile.length-1;j++)for(let i=0;i<segments;i++){
+    const make=(row,col)=>{const [h,r]=profile[row],angle=col*Math.PI*2/segments,prev=profile[Math.max(0,row-1)],next=profile[Math.min(profile.length-1,row+1)],slope=(prev[1]-next[1])/(next[0]-prev[0]);return{x:x+Math.cos(angle)*r*s,y:y+h*s,z:z+Math.sin(angle)*r*s,shade:lit(base,Math.cos(angle),slope,Math.sin(angle))}};
+    addFace(faces,[make(j,i),make(j,i+1),make(j+1,i+1),make(j+1,i)],'#527c65');
+  }
+}
+function groundShadow(faces,x,z,r){
+  const center={x,z,y:groundAt(x,z)+.012,shade:landShade(x,z).map(v=>v*.78)};
+  for(let i=0;i<16;i++){const point=j=>{const a=j*Math.PI/8,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r*.68;return{x:px,z:pz,y:groundAt(px,pz)+.014,shade:landShade(px,pz)}};addFace(faces,[center,point(i),point(i+1)],'#97aa7e')}
+}
+for(const [x,z,size,kind] of [[-3.55,-2.55,1.04,1],[-2.92,-3.18,.88,1],[-3.96,-1.82,.75,1],[-2.63,-2.3,.66,1],[-3.65,.35,.92,0],[-3.06,.9,.62,0],[2.5,-2.65,1.08,0],[3.15,-2.21,.73,0],[2.13,-3.2,.67,1],[3.2,.65,.9,0],[2.57,1.2,.65,0],[3.8,.95,.55,1]])trees.push({x,z,y:groundAt(x,z),size,kind});
+for(const [x,z,size] of [[-3.8,2.5,.23],[-3.56,2.7,.12],[-2.72,.05,.17],[3.8,-.7,.3],[3.5,-.9,.16],[1.55,-3.6,.23],[-1.9,2.25,.15],[-1.66,2.4,.1]])rocks.push({x,z,y:groundAt(x,z),size});
+function treeFaces(faces,t){
+  const{x,z,y,size:s,kind}=t;groundShadow(faces,x+.1,z+.05,s*.53);
+  rod(faces,{x,z,y},{x:x+.015,y:y+s*.67,z},s*.047,[119,99,70],s*.027);
+  if(kind){pineCrown(faces,x,y+s*.17,z,s,[65,116,90]);pineCrown(faces,x,y+s*.51,z,s*.72,[77,132,98])}
+  else{
+    rod(faces,{x,z,y:y+s*.4},{x:x-s*.22,z,y:y+s*.76},s*.022,[119,99,70]);
+    ellipsoid(faces,x-s*.18,y+s*.78,z,s*.34,s*.34,s*.32,[104,153,97]);
+    ellipsoid(faces,x+s*.19,y+s*.88,z+s*.07,s*.31,s*.35,s*.3,[130,171,104]);
+    ellipsoid(faces,x,y+s*1.09,z-s*.055,s*.33,s*.36,s*.32,[119,163,95]);
+  }
+}
+function rockFaces(faces,r){ellipsoid(faces,r.x,r.y+r.size*.25,r.z,r.size,r.size*.64,r.size*.76,[164,167,150],10,6)}
+function box(faces,x,y,z,w,h,d,base){
+  const a={x:x-w/2,z:z-d/2,y},b={x:x+w/2,z:z-d/2,y},c={x:x+w/2,z:z+d/2,y},e={x:x-w/2,z:z+d/2,y},top=v=>({...v,y:y+h});
+  addFace(faces,[top(a),top(b),top(c),top(e)],color(...base));addFace(faces,[a,b,top(b),top(a)],color(...base,.8));addFace(faces,[b,c,top(c),top(b)],color(...base,.78));addFace(faces,[c,e,top(e),top(c)],color(...base,.9));addFace(faces,[e,a,top(a),top(e)],color(...base,.85));
+}
+function details(faces){
+  // A small timber footbridge gives the scene a human scale.
+  const z=-.35,c=channel(z),y=Math.max(groundAt(c-.98,z),groundAt(c+.98,z))+.13;
+  for(let i=0;i<14;i++){const x=c-.98+i*.151;box(faces,x,y,z,.139,.055,.46,[167+i%3*4,133+i%3*3,87])}
+  for(const side of [-1,1]){
+    rod(faces,{x:c-1.02,y:y+.25,z:z+side*.23},{x:c+1.03,y:y+.25,z:z+side*.23},.022,[139,110,77]);
+    for(const dx of [-.93,0,.93])rod(faces,{x:c+dx,y:y-.06,z:z+side*.23},{x:c+dx,y:y+.3,z:z+side*.23},.025,[131,105,75]);
+    rod(faces,{x:c-.92,y:y-.04,z:z+side*.18},{x:c+.93,y:y-.04,z:z+side*.18},.05,[129,101,69]);
+  }
+  // Shrubs and flowers appear in a few clusters, leaving large quiet meadows.
+  for(const [x,z,r] of [[-3.94,.77,.22],[-3.57,1.05,.18],[3.15,1.54,.23],[3.52,1.52,.17],[-2.81,-1.54,.23],[2.79,-3.27,.2]]){
+    const y=groundAt(x,z);ellipsoid(faces,x,y+r*.45,z,r,r*.72,r*.82,[140,162,91],10,6);
+    for(let i=0;i<3;i++){const a=i*2.4;ellipsoid(faces,x+Math.cos(a)*r*.52,y+r*.95,z+Math.sin(a)*r*.46,.033,.026,.033,[232,219,158],6,4)}
+  }
+  for(const [x,z] of [[-1.84,1.92],[.76,2.75],[1.04,2.87],[-1.42,-2.15]]){
+    const y=groundAt(x,z);for(let i=0;i<4;i++){const dx=(i-1.5)*.045,h=.15+(i%3)*.065;rod(faces,{x:x+dx,y,z},{x:x+dx+.035,y:y+h,z:z-.04},.012,[143,153,89],.004)}
+  }
+  // A few stepping stones lead into the bridge, rather than a busy path network.
+  for(let i=0;i<5;i++){const x=c+1.18+i*.18,pz=z+Math.sin(i*.45)*.13;ellipsoid(faces,x,groundAt(x,pz)+.025,pz,.085,.035,.12,[189,184,153],8,4)}
+}
+function drawDrop(){let alpha=1-smooth(.55,1.2,progress);if(alpha<=0)return;let z=-3.5,x=channel(z),base=height(x,z),cycle=(clock*.62)%1,fall=playing?cycle:.22;let y=base+.25+1.35*(1-fall*fall),p=project({x,z,y}),r=scale*.17;ctx.save();ctx.globalAlpha=alpha;let ground=project({x,z,y:base+.03});for(let i=0;i<3;i++){let phase=(clock*.65+i/3)%1;ctx.beginPath();ctx.ellipse(ground.x,ground.y,scale*(.12+phase*.44),scale*(.055+phase*.2),0,0,Math.PI*2);ctx.strokeStyle=`rgba(49,137,158,${(1-phase)*.45})`;ctx.lineWidth=1;ctx.stroke()}ctx.beginPath();ctx.moveTo(p.x,p.y-r*2.5);ctx.bezierCurveTo(p.x+r*.4,p.y-r,p.x+r*1.6,p.y,p.x+r*.85,p.y+r*.7);ctx.bezierCurveTo(p.x,p.y+r*1.6,p.x-r*1.5,p.y+r*.4,p.x-r*.9,p.y-r*.3);ctx.closePath();let g=ctx.createLinearGradient(p.x-r,p.y,p.x+r,p.y);g.addColorStop(0,'#8ed6dc');g.addColorStop(.5,'#46afc4');g.addColorStop(1,'#287e9b');ctx.fillStyle=g;ctx.fill();ctx.beginPath();ctx.ellipse(p.x-r*.28,p.y-r*.1,r*.16,r*.44,.35,0,7);ctx.fillStyle='#d3f3ef';ctx.fill();ctx.restore()}
+// Orthographic WebGL rendering uses per-pixel depth, not face-center sorting.
+// The 2D canvas only composites the scene, shadow, and drop illustration.
+const surface=document.createElement('canvas');
+const gl=surface.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
+let program,buffer,positionAttribute,colorAttribute;
+if(gl){
+  function shader(type,source){const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));return shader}
+  program=gl.createProgram();
+  gl.attachShader(program,shader(gl.VERTEX_SHADER,'attribute vec3 position; attribute vec3 color; varying vec3 shade; void main(){gl_Position=vec4(position,1.0);shade=color;}'));
+  gl.attachShader(program,shader(gl.FRAGMENT_SHADER,'precision mediump float; varying vec3 shade; void main(){gl_FragColor=vec4(shade,1.0);}'));
+  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
+  buffer=gl.createBuffer();positionAttribute=gl.getAttribLocation(program,'position');colorAttribute=gl.getAttribLocation(program,'color');
+}
+const rgbCache=new Map();
+function rgb(fill){if(!rgbCache.has(fill))rgbCache.set(fill,fill[0]==='#'?[1,3,5].map(i=>parseInt(fill.slice(i,i+2),16)/255):fill.match(/[\d.]+/g).slice(0,3).map(v=>Number(v)/255));return rgbCache.get(fill)}
+function renderFaces(faces){
+  if(!gl){faces.sort((a,b)=>a.depth-b.depth);for(const f of faces)polygon(f.points,f.fill,f.fill);return}
+  if(surface.width!==canvas.width||surface.height!==canvas.height){surface.width=canvas.width;surface.height=canvas.height}
+  gl.viewport(0,0,surface.width,surface.height);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(program);
+  const data=[];
+  for(const face of faces){const shade=rgb(face.fill);for(let i=1;i<face.points.length-1;i++)for(const v of [face.points[0],face.points[i],face.points[i+1]]){const screen=project(v);data.push(screen.x/W*2-1,1-screen.y/H*2,-(v.x+v.z+v.y)/32,...(v.shade||shade))}}
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(positionAttribute);gl.vertexAttribPointer(positionAttribute,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(colorAttribute);gl.vertexAttribPointer(colorAttribute,3,gl.FLOAT,false,24,12);
+  gl.drawArrays(gl.TRIANGLES,0,data.length/6);ctx.drawImage(surface,0,0,W,H);
+}
+function edgeWater(a,b,p){
+  const wa=waterAt(a.x,a.z,p),wb=waterAt(b.x,b.z,p);
+  const da=Math.max(a.y-wa.surface,wa.mask),db=Math.max(b.y-wb.surface,wb.mask);
+  if(da>=0&&db>=0)return [];
+  let left={...a,top:wa.surface+.008},right={...b,top:wb.surface+.008};
+  if((da<0)!==(db<0)){const t=da/(da-db),cut={x:mix(a.x,b.x,t),z:mix(a.z,b.z,t),y:mix(a.y,b.y,t),top:mix(wa.surface,wb.surface,t)+.008};if(da>=0)left=cut;else right=cut}
+  return [left,right,{...right,y:right.top},{...left,y:left.top}];
+}
+// Cache the immutable land and scenery; only water changes during evolution.
+const scenery=[];
+for(const tri of triangles)addFace(scenery,tri,'#a4bb88');
+const groves=trees.map(tree=>{const faces=[];treeFaces(faces,tree);return{tree,faces}});
+rocks.forEach(r=>rockFaces(scenery,r));details(scenery);
+function waterShade(v){
+  const depth=Math.max(0,v.y-v.ground),deep=smooth(.04,1.3,depth);
+  return blend([119,192,190],[62,153,176],deep).map(c=>c/255);
+}
+function buildFaces(p){
+  const faces=scenery.slice();
+  for(const {tree,faces:plants} of groves){
+    const water=waterAt(tree.x,tree.z,p),growth=water.mask<0?1-smooth(0,.26,water.surface-tree.y):1;
+    if(growth===1)faces.push(...plants);
+    else if(growth>.001)for(const f of plants)faces.push({...f,points:f.points.map(v=>({...v,x:tree.x+(v.x-tree.x)*growth,z:tree.z+(v.z-tree.z)*growth,y:tree.y+(v.y-tree.y)*growth}))});
+  }
+  for(let i=0;i<N;i++)for(let side=0;side<2;side++){
+    const a=side?vertices[N*(N+1)+i]:vertices[i*(N+1)+N],b=side?vertices[N*(N+1)+i+1]:vertices[(i+1)*(N+1)+N];
+    const shades=side?['#c6b699','#ac9678','#89785f']:['#b3a084','#998567','#796b54'];
+    const band=v=>-.3+Math.sin((v.x+v.z)*.62)*.035;
+    [[a.y,b.y,band(a),band(b)],[band(a),band(b),-.78,-.78],[-.78,-.78,-1.25,-1.25]].forEach((v,k)=>addFace(faces,[{x:a.x,z:a.z,y:v[0]},{x:b.x,z:b.z,y:v[1]},{x:b.x,z:b.z,y:v[3]},{x:a.x,z:a.z,y:v[2]}],shades[k]));
+    const wall=edgeWater(a,b,p);if(wall.length)addFace(faces,wall.map(v=>({x:v.x,y:v.y,z:v.z})),side?'#4b9eae':'#3c899e');
+  }
+  const sea=smooth(3,5,p);
+  for(const tri of triangles){const water=waterClip(tri,p);if(water.length>=3){for(const v of water)v.shade=waterShade(v);addFace(faces,water,'#63afb8')}}
+  // Water accents are also depth-tested, so islands always occlude them.
+  for(let i=0;i<16;i++){
+    const z=-4.6+((i*.913+clock*.12)%9.2),x=channel(z)+noise(i,31)*(.14+smooth(3,5,p)*4.2),len=.12+.14*sea;
+    if(x< -4.8||x+len>4.8)continue;
+    const a=waterAt(x,z,p),b=waterAt(x+len,z,p);
+    if(a.mask<-.15&&b.mask<-.15&&a.surface>groundAt(x,z)+.09&&b.surface>groundAt(x+len,z)+.09){const y=a.surface+.021;addFace(faces,[{x,z,y},{x:x+len,z,y},{x:x+len,z:z+.018,y},{x,z:z+.018,y}],'#a8d8d8')}
+  }
+  return faces;
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();ctx.translate(originX,originY+scale*2.65);ctx.scale(1,.38);
+  const shadow=ctx.createRadialGradient(0,0,scale*1.5,0,0,scale*7.9);shadow.addColorStop(0,'#233f3928');shadow.addColorStop(.65,'#233f3913');shadow.addColorStop(1,'#233f3900');ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(0,0,scale*8.4,scale*6.1,0,0,7);ctx.fill();ctx.restore();
+  renderFaces(buildFaces(progress));drawDrop();
+}
+function resize(){let bounds=canvas.parentElement.getBoundingClientRect();W=bounds.width;H=bounds.height;let dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scale=embedded?Math.min(W/19,(H-12)/13.3):Math.min(W/(W<700?19.7:23.8),(H-110)/13.4);originX=W*.5;originY=H*(embedded?.58:W<700?.62:.55);draw()}
+function sync(){let current=Math.min(5,Math.floor(progress+.035));if(current!==stage){stage=current;$('stageNumber').textContent=String(stage+1).padStart(2,'0');$('stageName').textContent=stages[stage][0];$('stageEn').textContent=stages[stage][1];$('stageDesc').innerHTML=stages[stage][2];document.querySelectorAll('.stop').forEach((b,i)=>{b.classList.toggle('active',i===stage);b.classList.toggle('done',i<stage);if(i===stage)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});canvas.setAttribute('aria-label',`自然微缩等距沙盘，当前演化阶段：${stages[stage][0]}`)}$('progress').value=Math.round(progress*200);$('progress').style.setProperty('--fill',`${progress*20}%`);$('progress').setAttribute('aria-valuetext',`${stages[stage][0]}，${Math.round(progress*20)}%`);let seconds=Math.floor(progress*12);$('time').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 01:00`;$('play').setAttribute('aria-label',playing?'暂停演化':'播放演化');$('play').innerHTML=playing?'<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg>':'<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m5 2 9 6-9 6z"/></svg>'}
+$('play').addEventListener('click',()=>{target=null;if(progress>=5){progress=0;playing=true}else playing=!playing;sync()});$('replay').addEventListener('click',()=>{target=null;progress=0;clock=0;playing=true;sync()});$('progress').addEventListener('input',e=>{target=null;playing=false;progress=Number(e.target.value)/200;sync();draw()});document.querySelectorAll('.stop').forEach(b=>b.addEventListener('click',()=>{playing=false;target=Number(b.dataset.stage);if(matchMedia('(prefers-reduced-motion: reduce)').matches){progress=target;target=null}sync()}));$('speed').addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;$('speed').textContent=`${speed}×`;$('speed').setAttribute('aria-label',`播放速度：${speed}倍`)});
+let lastSync=0,lastDraw=0;function frame(now){if(embedded&&now-lastDraw<32){requestAnimationFrame(frame);return}lastDraw=now;let dt=last?Math.min((now-last)/1000,.05):0;last=now;if(!document.hidden){if(playing)clock+=dt*speed;if(target!==null){progress=mix(progress,target,1-Math.exp(-dt*4.8));if(Math.abs(progress-target)<.002){progress=target;target=null}}else if(playing){progress=Math.min(5,progress+dt*speed/12);if(progress===5)playing=false}if(now-lastSync>80){sync();lastSync=now}draw()}requestAnimationFrame(frame)}
+if(embedded){
+  window.setRiverProgress=value=>{const next=Number(value);if(!Number.isFinite(next))return;playing=false;if(matchMedia('(prefers-reduced-motion: reduce)').matches){progress=clamp(next,0,5);target=null;sync();draw()}else target=clamp(next,0,5)};
+}
+new ResizeObserver(resize).observe(canvas.parentElement);sync();resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
