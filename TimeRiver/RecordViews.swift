@@ -12,8 +12,8 @@ struct RecordRow: View {
         HStack(spacing: 12) {
             Image(systemName: category?.symbol ?? entry.kind.symbol)
                 .foregroundStyle(category?.color.color ?? entry.kind.color.color)
-                .frame(width: 36, height: 36)
-                .background((category?.color.color ?? entry.kind.color.color).opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
+                .frame(width: 44, height: 44)
+                .background((category?.color.color ?? entry.kind.color.color).opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Text(category?.title ?? entry.title).font(.subheadline.weight(.semibold))
@@ -24,12 +24,13 @@ struct RecordRow: View {
             }
             Spacer(minLength: 4)
             Text(durationLabel(TimeMath.seconds(entry, in: interval)))
-                .font(.caption.weight(.semibold)).foregroundStyle(TimeRiverTheme.ink)
+                .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(TimeRiverTheme.ink)
             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 18))
+        .foregroundStyle(TimeRiverTheme.ink)
+        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var timeText: String {
@@ -41,8 +42,11 @@ struct RecordRow: View {
     }
 }
 
-struct TimerStartSheet: View {
-    @Environment(\.dismiss) private var dismiss
+struct TimerStartMenu: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var onClose: () -> Void
+    var onStarted: () -> Void
+    var maximumHeight: CGFloat
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \ActivityCategory.sortOrder) private var categories: [ActivityCategory]
     @Query private var subcategories: [ActivitySubcategory]
@@ -55,44 +59,83 @@ struct TimerStartSheet: View {
     private var selectedCategory: ActivityCategory? { categories.first { $0.id == categoryID } }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("活动") {
-                    Picker("大类", selection: $categoryID) {
-                        Text("选择分类").tag(UUID?.none)
+        VStack(spacing: 16) {
+            HStack {
+                Text("开始记录").font(.headline).foregroundStyle(TimeRiverTheme.ink)
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(TimeRiverTheme.inkSoft)
+                        .frame(width: 44, height: 44).contentShape(Circle())
+                }.buttonStyle(.plain).accessibilityLabel("关闭记录菜单")
+            }
+            ScrollView {
+                VStack(spacing: 16) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
                         ForEach(categories, id: \.id) { category in
-                            Label(category.title, systemImage: category.symbol).tag(Optional(category.id))
+                            let selected = categoryID == category.id
+                            Button {
+                                categoryID = category.id
+                                subcategoryID = nil
+                            } label: {
+                                VStack(spacing: 8) {
+                                    Image(systemName: category.symbol).font(.system(size: 23))
+                                        .foregroundStyle(category.color.color)
+                                    Text(category.title).font(.subheadline.weight(.medium))
+                                        .foregroundStyle(TimeRiverTheme.ink)
+                                }
+                                .frame(maxWidth: .infinity).frame(minHeight: 76)
+                                .background(selected ? TimeRiverTheme.mint.opacity(0.16) : TimeRiverTheme.surface.opacity(0.30),
+                                    in: RoundedRectangle(cornerRadius: 18))
+                                .overlay(alignment: .topTrailing) {
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill").font(.caption2)
+                                            .foregroundStyle(TimeRiverTheme.mintDeep).padding(6)
+                                    }
+                                }
+                            }.buttonStyle(RiverPressStyle()).accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
-                    .onChange(of: categoryID) { _, _ in subcategoryID = nil }
                     if let categoryID {
-                        Picker("子类（可选）", selection: $subcategoryID) {
-                            Text("不细分").tag(UUID?.none)
-                            ForEach(subcategories.filter { $0.categoryID == categoryID }, id: \.id) { child in
-                                Text(child.title).tag(Optional(child.id))
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text("细分活动")
+                                Spacer()
+                                Picker("细分活动", selection: $subcategoryID) {
+                                    Text("不细分").tag(UUID?.none)
+                                    ForEach(subcategories.filter { $0.categoryID == categoryID }, id: \.id) { child in
+                                        Text(child.title).tag(Optional(child.id))
+                                    }
+                                }.labelsHidden()
+                            }.frame(minHeight: 44)
+                            if !goals.isEmpty {
+                                Divider()
+                                HStack {
+                                    Text("关联目标")
+                                    Spacer()
+                                    Picker("关联目标", selection: $goalID) {
+                                        Text("不关联").tag(UUID?.none)
+                                        ForEach(goals, id: \.id) { goal in Text(goal.title).tag(Optional(goal.id)) }
+                                    }.labelsHidden()
+                                }.frame(minHeight: 44)
                             }
-                        }
+                        }.font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
                     }
                 }
-                if !goals.isEmpty {
-                    Section("目标（可选）") {
-                        Picker("关联目标", selection: $goalID) {
-                            Text("不关联").tag(UUID?.none)
-                            ForEach(goals, id: \.id) { goal in Text(goal.title).tag(Optional(goal.id)) }
-                        }
-                    }
-                }
+            }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
+                .frame(maxHeight: .infinity)
+            Button { start() } label: {
+                Label("开始计时", systemImage: "play.fill").font(.body.weight(.semibold))
+                    .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48)
+                    .background(TimeRiverTheme.button, in: Capsule())
             }
-            .navigationTitle("开始记录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("开始") { start() }.disabled(selectedCategory == nil || entries.contains { $0.isActive })
-                }
-            }
+            .disabled(selectedCategory == nil || entries.contains { $0.isActive })
+            .buttonStyle(RiverPressStyle())
         }
-        .presentationDetents([.medium, .large])
+        .padding(20).frame(height: min(selectedCategory == nil ? 352 : 456, maximumHeight))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: categoryID)
+        .sensoryFeedback(.selection, trigger: categoryID)
+
     }
 
     private func start() {
@@ -104,7 +147,7 @@ struct TimerStartSheet: View {
         entry.goalTitle = goals.first { $0.id == goalID }?.title
         modelContext.insert(entry)
         try? modelContext.save()
-        dismiss()
+        onStarted()
     }
 }
 
@@ -190,6 +233,8 @@ struct EntryFormView: View {
                     Section { Text(error).font(.footnote).foregroundStyle(.red) }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(TimeRiverTheme.page)
             .navigationTitle(entry == nil ? "补记" : "编辑记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -1,10 +1,22 @@
 import SwiftUI
+import UIKit
 
 enum TimeRiverTheme {
-    static let ink = Color(red: 0.106, green: 0.149, blue: 0.204)
-    static let inkSoft = Color(red: 0.361, green: 0.420, blue: 0.486)
-    static let mint = Color(red: 0.122, green: 0.635, blue: 0.561)
-    static let mintDeep = Color(red: 0.090, green: 0.494, blue: 0.439)
+    private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 255) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
+    static let ink = adaptive(0x203D38, 0xE4EFEB)
+    static let inkSoft = adaptive(0x677C75, 0xA4BAB1)
+    static let mint = adaptive(0x237F6F, 0x65BEA6)
+    static let mintDeep = adaptive(0x216C60, 0x8CD5BC)
+    static let page = adaptive(0xF4F5EF, 0x14251F)
+    static let surface = adaptive(0xFFFFFF, 0x20362E)
+    static let inset = adaptive(0xECF1E9, 0x2C4439)
+    static let button = adaptive(0x237F6F, 0x237F6F)
     static let blue = Color(red: 0.306, green: 0.561, blue: 0.753)
     static let purple = Color(red: 0.486, green: 0.420, blue: 0.702)
     static let peach = Color(red: 0.910, green: 0.584, blue: 0.431)
@@ -37,30 +49,39 @@ extension ColorValue {
 }
 
 struct AuroraBackground: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase = false
-
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.89, green: 0.965, blue: 0.941),
-                    Color(red: 0.89, green: 0.941, blue: 0.969),
-                    Color(red: 0.925, green: 0.906, blue: 0.965),
-                    Color(red: 0.976, green: 0.937, blue: 0.902)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Circle().fill(TimeRiverTheme.mint.opacity(0.20)).frame(width: 360, height: 360).blur(radius: 42).offset(x: phase ? -120 : 40, y: phase ? -220 : -100)
-            Circle().fill(TimeRiverTheme.blue.opacity(0.17)).frame(width: 340, height: 340).blur(radius: 44).offset(x: phase ? 130 : -30, y: phase ? 30 : 150)
-            Circle().fill(TimeRiverTheme.purple.opacity(0.14)).frame(width: 300, height: 300).blur(radius: 46).offset(x: phase ? 70 : -100, y: phase ? -50 : 180)
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) { phase = true }
-        }
+        TimeRiverTheme.page.overlay(alignment: .top) {
+            RadialGradient(colors: [TimeRiverTheme.mint.opacity(0.10), .clear],
+                center: .topTrailing, startRadius: 0, endRadius: 420)
+        }.ignoresSafeArea()
+    }
+}
+
+struct RiverPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.76 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+struct RiverEmptyState: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 26, weight: .light))
+                .foregroundStyle(TimeRiverTheme.mint)
+                .frame(width: 66, height: 66)
+                .background(TimeRiverTheme.inset, in: RoundedRectangle(cornerRadius: 24))
+            Text(title).font(.headline).foregroundStyle(TimeRiverTheme.ink)
+            Text(subtitle).font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
+                .multilineTextAlignment(.center)
+        }.frame(maxWidth: .infinity).padding(.vertical, 32)
     }
 }
 
@@ -93,4 +114,9 @@ func formatDuration(_ seconds: TimeInterval) -> String {
     let minutes = max(0, Int(seconds / 60))
     if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
     return "\(minutes)m"
+}
+
+func timerDuration(_ seconds: TimeInterval) -> String {
+    let value = max(0, Int(seconds))
+    return String(format: "%02d:%02d:%02d", value / 3600, (value / 60) % 60, value % 60)
 }

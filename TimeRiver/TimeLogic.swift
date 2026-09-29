@@ -23,11 +23,11 @@ enum TimePeriod: String, CaseIterable, Identifiable {
     func label(for date: Date) -> String {
         let interval = interval(containing: date)
         switch self {
-        case .day: return interval.start.formatted(.dateTime.year().month().day())
+        case .day: return interval.start.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN")))
         case .week:
             let end = interval.end.addingTimeInterval(-1)
-            return "\(interval.start.formatted(.dateTime.month().day())) – \(end.formatted(.dateTime.month().day()))"
-        case .month: return interval.start.formatted(.dateTime.year().month())
+            return "\(interval.start.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))) – \(end.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN"))))"
+        case .month: return interval.start.formatted(.dateTime.year().month().locale(Locale(identifier: "zh_CN")))
         }
     }
 

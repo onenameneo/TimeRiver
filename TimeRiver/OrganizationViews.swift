@@ -21,6 +21,8 @@ struct CategoryManagerView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(TimeRiverTheme.page)
         .navigationTitle("分类")
         .toolbar { Button("添加大类", systemImage: "plus") { addingCategory = true } }
         .sheet(isPresented: $addingCategory) { CategoryFormView() }
@@ -59,6 +61,8 @@ private struct CategoryFormView: View {
                     Text("这个大类已存在").font(.footnote).foregroundStyle(.red)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(TimeRiverTheme.page)
             .navigationTitle("添加大类")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -91,6 +95,8 @@ private struct SubcategoryFormView: View {
                 TextField("子类名称", text: $title)
                 if duplicate { Text("这个子类已存在").font(.footnote).foregroundStyle(.red) }
             }
+            .scrollContentBackground(.hidden)
+            .background(TimeRiverTheme.page)
             .navigationTitle("\(category.title) · 添加子类")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -124,18 +130,33 @@ struct GoalsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
-                    Text("目标").font(.largeTitle.bold()).foregroundStyle(TimeRiverTheme.ink)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("目标").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(TimeRiverTheme.ink)
+                            Text("让时间，流向在意的事").font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
+                        }
+                        Spacer()
+                        Button { addingGoal = true } label: {
+                            Image(systemName: "plus").font(.title3).frame(width: 46, height: 46)
+                                .background(TimeRiverTheme.surface, in: Circle())
+                        }.accessibilityLabel("添加目标")
+                    }.padding(.bottom, 16)
                     if goals.isEmpty {
-                        Text("目标是可选的。添加后，可在记录中关联并查看投入时间。")
-                            .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
-                            .padding(.vertical, 15)
+                        RiverEmptyState(symbol: "flag", title: "一件在意的事", subtitle: "关联记录，慢慢看见投入的时间")
+                        Button { addingGoal = true } label: {
+                            Text("添加第一个目标").font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity).frame(height: 50)
+                                .background(TimeRiverTheme.inset, in: Capsule())
+                        }.buttonStyle(RiverPressStyle())
                     }
                     ForEach(goals, id: \.id) { goal in
                         NavigationLink {
                             GoalDetailView(goal: goal)
                         } label: {
                             HStack(spacing: 12) {
-                                Circle().fill(goal.color.color).frame(width: 11, height: 11)
+                                Image(systemName: "flag.fill").font(.system(size: 20))
+                                    .foregroundStyle(goal.color.color).frame(width: 48, height: 48)
+                                    .background(goal.color.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(goal.title).font(.headline).foregroundStyle(TimeRiverTheme.ink)
                                     if !goal.subtitle.isEmpty {
@@ -143,22 +164,22 @@ struct GoalsView: View {
                                     }
                                 }
                                 Spacer()
-                                Text(durationLabel(totalSeconds(for: goal)))
-                                    .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                                VStack(alignment: .trailing, spacing: 5) {
+                                    Text(durationLabel(totalSeconds(for: goal))).font(.subheadline.weight(.semibold)).foregroundStyle(TimeRiverTheme.ink)
+                                    Text("累计投入").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
+                                }
                                 Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
                             }
                             .padding(18)
-                            .background(.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 18))
+                            .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RiverPressStyle())
                     }
-                    Button("添加目标", systemImage: "plus") { addingGoal = true }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.top, 8)
                 }
                 .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
+            .background { AuroraBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $addingGoal) { GoalFormView() }
         }
@@ -225,7 +246,7 @@ struct GoalDetailView: View {
                             }.reduce(0) { $0 + counted($1) }))
                         }
                         .font(.subheadline).padding(14)
-                        .background(.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 16))
+                        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 16))
                     }
                     Text("相关记录").font(.headline).foregroundStyle(TimeRiverTheme.ink).padding(.top, 8)
                 }
@@ -235,11 +256,12 @@ struct GoalDetailView: View {
                             category: category(for: entry, in: categories),
                             subcategory: subcategories.first { $0.id == entry.subcategoryID }, goal: goal)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RiverPressStyle())
                 }
             }
             .padding(20)
         }
+        .background(TimeRiverTheme.page)
         .navigationTitle(goal.title)
         .toolbar { Button("编辑") { editingGoal = true } }
         .sheet(isPresented: $editingGoal) { GoalFormView(goal: goal) }
@@ -273,6 +295,8 @@ private struct GoalFormView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(TimeRiverTheme.page)
             .navigationTitle(goal == nil ? "添加目标" : "编辑目标")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }

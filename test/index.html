@@ -52,7 +52,10 @@ function height(x,z){let d=Math.abs(x-channel(z));let hills=1.8*Math.exp(-((x+3.
 for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){let z=-5+j*STEP,center=channel(z),x=i<=N/2?mix(-5,center,i/(N/2)):mix(center,5,(i-N/2)/(N/2));vertices.push({x,z,y:height(x,z)})}
 for(let j=0;j<N;j++)for(let i=0;i<N;i++){let a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;triangles.push([vertices[a],vertices[b],vertices[(i+j)%2?c:d]],[vertices[(i+j)%2?b:a],vertices[d],vertices[c]])}
 function color(r,g,b,k=1){return `rgb(${Math.round(r*k)},${Math.round(g*k)},${Math.round(b*k)})`}
-function project(p){return{x:originX+(p.x-p.z)*.8660254*scale,y:originY+((p.x+p.z)*.5-p.y)*scale}}
+let camera=0,cameraTarget=0,sceneActive=true,nativeReduced=false,cameraCos=1,cameraSin=0,bob=0;
+function quietMotion(){return nativeReduced||matchMedia('(prefers-reduced-motion: reduce)').matches}
+function cameraPoint(p){return{x:p.x*cameraCos-p.z*cameraSin,z:p.x*cameraSin+p.z*cameraCos,y:p.y+bob}}
+function project(p){const v=cameraPoint(p);return{x:originX+(v.x-v.z)*.8660254*scale,y:originY+((v.x+v.z)*.5-v.y)*scale,depth:-(v.x+v.z+v.y)/32}}
 function polygon(points,fill,stroke){if(points.length<3)return;ctx.beginPath();points.forEach((p,i)=>{let q=project(p);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.45;ctx.stroke()}}
 function addFace(faces,points,fill,bias=0){let mid=points.reduce((a,p)=>({x:a.x+p.x/points.length,z:a.z+p.z/points.length,y:a.y+p.y/points.length}),{x:0,z:0,y:0});faces.push({points,fill,depth:mid.x+mid.z+mid.y*.014+bias})}
 function waterAt(x,z,p){let length=mix(.03,1.15,smooth(0,1,p))+5.3*smooth(1,2,p)+4*smooth(2,3,p);let width=.57*smooth(.12,1,p)-.32*smooth(1,2,p)+.43*smooth(2,3,p)+.6*smooth(3,4,p);let start=-3.5;let river=Math.max(Math.abs(x-channel(z))-width, start-z-.42, z-(start+length));let pond=(Math.hypot((x-channel(start))/.8,(z-start)/.7)-1)*.7;river=mix(pond,river,smooth(1,1.8,p));if(p<1)river=pond+(1-smooth(.1,1,p))*.74;let lake=Math.hypot((x-.25)/3.1,(z-1.8)/2.7)-smooth(3,4,p);let mask=Math.min(river,lake*2.3+(1-smooth(3,4,p))*8);mask=mix(mask,-10,smooth(4,5,p));let surface=bed(z)+.035+.12*smooth(2,3,p);surface=mix(surface,Math.max(surface,.71),smooth(3,4,p));surface=mix(surface,1.57,smooth(4,5,p));return {surface,mask}}
@@ -137,7 +140,7 @@ function details(faces){
   // A few stepping stones lead into the bridge, rather than a busy path network.
   for(let i=0;i<5;i++){const x=c+1.18+i*.18,pz=z+Math.sin(i*.45)*.13;ellipsoid(faces,x,groundAt(x,pz)+.025,pz,.085,.035,.12,[189,184,153],8,4)}
 }
-function drawDrop(){let alpha=1-smooth(.55,1.2,progress);if(alpha<=0)return;let z=-3.5,x=channel(z),base=height(x,z),cycle=(clock*.62)%1,fall=playing?cycle:.22;let y=base+.25+1.35*(1-fall*fall),p=project({x,z,y}),r=scale*.17;ctx.save();ctx.globalAlpha=alpha;let ground=project({x,z,y:base+.03});for(let i=0;i<3;i++){let phase=(clock*.65+i/3)%1;ctx.beginPath();ctx.ellipse(ground.x,ground.y,scale*(.12+phase*.44),scale*(.055+phase*.2),0,0,Math.PI*2);ctx.strokeStyle=`rgba(49,137,158,${(1-phase)*.45})`;ctx.lineWidth=1;ctx.stroke()}ctx.beginPath();ctx.moveTo(p.x,p.y-r*2.5);ctx.bezierCurveTo(p.x+r*.4,p.y-r,p.x+r*1.6,p.y,p.x+r*.85,p.y+r*.7);ctx.bezierCurveTo(p.x,p.y+r*1.6,p.x-r*1.5,p.y+r*.4,p.x-r*.9,p.y-r*.3);ctx.closePath();let g=ctx.createLinearGradient(p.x-r,p.y,p.x+r,p.y);g.addColorStop(0,'#8ed6dc');g.addColorStop(.5,'#46afc4');g.addColorStop(1,'#287e9b');ctx.fillStyle=g;ctx.fill();ctx.beginPath();ctx.ellipse(p.x-r*.28,p.y-r*.1,r*.16,r*.44,.35,0,7);ctx.fillStyle='#d3f3ef';ctx.fill();ctx.restore()}
+function drawDrop(){let alpha=1-smooth(.55,1.2,progress);if(alpha<=0)return;let z=-3.5,x=channel(z),base=height(x,z),cycle=(clock*.62)%1,fall=(playing||embedded)&&!quietMotion()?cycle:.22;let y=base+.25+1.35*(1-fall*fall),p=project({x,z,y}),r=scale*.17;ctx.save();ctx.globalAlpha=alpha;let ground=project({x,z,y:base+.03});for(let i=0;i<3;i++){let phase=(clock*.65+i/3)%1;ctx.beginPath();ctx.ellipse(ground.x,ground.y,scale*(.12+phase*.44),scale*(.055+phase*.2),0,0,Math.PI*2);ctx.strokeStyle=`rgba(49,137,158,${(1-phase)*.45})`;ctx.lineWidth=1;ctx.stroke()}ctx.beginPath();ctx.moveTo(p.x,p.y-r*2.5);ctx.bezierCurveTo(p.x+r*.4,p.y-r,p.x+r*1.6,p.y,p.x+r*.85,p.y+r*.7);ctx.bezierCurveTo(p.x,p.y+r*1.6,p.x-r*1.5,p.y+r*.4,p.x-r*.9,p.y-r*.3);ctx.closePath();let g=ctx.createLinearGradient(p.x-r,p.y,p.x+r,p.y);g.addColorStop(0,'#8ed6dc');g.addColorStop(.5,'#46afc4');g.addColorStop(1,'#287e9b');ctx.fillStyle=g;ctx.fill();ctx.beginPath();ctx.ellipse(p.x-r*.28,p.y-r*.1,r*.16,r*.44,.35,0,7);ctx.fillStyle='#d3f3ef';ctx.fill();ctx.restore()}
 // Orthographic WebGL rendering uses per-pixel depth, not face-center sorting.
 // The 2D canvas only composites the scene, shadow, and drop illustration.
 const surface=document.createElement('canvas');
@@ -153,15 +156,31 @@ if(gl){
 }
 const rgbCache=new Map();
 function rgb(fill){if(!rgbCache.has(fill))rgbCache.set(fill,fill[0]==='#'?[1,3,5].map(i=>parseInt(fill.slice(i,i+2),16)/255):fill.match(/[\d.]+/g).slice(0,3).map(v=>Number(v)/255));return rgbCache.get(fill)}
-function renderFaces(faces){
-  if(!gl){faces.sort((a,b)=>a.depth-b.depth);for(const f of faces)polygon(f.points,f.fill,f.fill);return}
+// Keep immutable geometry in typed arrays; ambient motion only transforms vertices.
+let meshFaces=null,meshData=null,frameData=null;
+function packFaces(faces){
+  const data=[];
+  for(const face of faces){const shade=rgb(face.fill);for(let i=1;i<face.points.length-1;i++)for(const v of [face.points[0],face.points[i],face.points[i+1]])data.push(v.x,v.y,v.z,...(v.shade||shade))}
+  return new Float32Array(data);
+}
+function renderFaces(faces,accents=[]){
+  if(!gl){const all=faces.concat(accents);all.sort((a,b)=>a.depth-b.depth);for(const f of all)polygon(f.points,f.fill,f.fill);return}
   if(surface.width!==canvas.width||surface.height!==canvas.height){surface.width=canvas.width;surface.height=canvas.height}
   gl.viewport(0,0,surface.width,surface.height);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(program);
-  const data=[];
-  for(const face of faces){const shade=rgb(face.fill);for(let i=1;i<face.points.length-1;i++)for(const v of [face.points[0],face.points[i],face.points[i+1]]){const screen=project(v);data.push(screen.x/W*2-1,1-screen.y/H*2,-(v.x+v.z+v.y)/32,...(v.shade||shade))}}
-  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+  if(meshFaces!==faces){meshFaces=faces;meshData=packFaces(faces)}
+  const detailData=packFaces(accents),length=meshData.length+detailData.length;
+  if(!frameData||frameData.length!==length)frameData=new Float32Array(length);
+  let offset=0;
+  for(const data of [meshData,detailData])for(let i=0;i<data.length;i+=6){
+    const x=data[i]*cameraCos-data[i+2]*cameraSin,z=data[i]*cameraSin+data[i+2]*cameraCos,y=data[i+1]+bob;
+    frameData[offset++]=(originX+(x-z)*.8660254*scale)/W*2-1;
+    frameData[offset++]=1-(originY+((x+z)*.5-y)*scale)/H*2;
+    frameData[offset++]=-(x+z+y)/32;
+    frameData[offset++]=data[i+3];frameData[offset++]=data[i+4];frameData[offset++]=data[i+5];
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,frameData,gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(positionAttribute);gl.vertexAttribPointer(positionAttribute,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(colorAttribute);gl.vertexAttribPointer(colorAttribute,3,gl.FLOAT,false,24,12);
-  gl.drawArrays(gl.TRIANGLES,0,data.length/6);ctx.drawImage(surface,0,0,W,H);
+  gl.drawArrays(gl.TRIANGLES,0,frameData.length/6);ctx.drawImage(surface,0,0,W,H);
 }
 function edgeWater(a,b,p){
   const wa=waterAt(a.x,a.z,p),wb=waterAt(b.x,b.z,p);
@@ -194,8 +213,11 @@ function buildFaces(p){
     [[a.y,b.y,band(a),band(b)],[band(a),band(b),-.78,-.78],[-.78,-.78,-1.25,-1.25]].forEach((v,k)=>addFace(faces,[{x:a.x,z:a.z,y:v[0]},{x:b.x,z:b.z,y:v[1]},{x:b.x,z:b.z,y:v[3]},{x:a.x,z:a.z,y:v[2]}],shades[k]));
     const wall=edgeWater(a,b,p);if(wall.length)addFace(faces,wall.map(v=>({x:v.x,y:v.y,z:v.z})),side?'#4b9eae':'#3c899e');
   }
-  const sea=smooth(3,5,p);
   for(const tri of triangles){const water=waterClip(tri,p);if(water.length>=3){for(const v of water)v.shade=waterShade(v);addFace(faces,water,'#63afb8')}}
+  return faces;
+}
+function waterAccents(p){
+  const faces=[],sea=smooth(3,5,p);
   // Water accents are also depth-tested, so islands always occlude them.
   for(let i=0;i<16;i++){
     const z=-4.6+((i*.913+clock*.12)%9.2),x=channel(z)+noise(i,31)*(.14+smooth(3,5,p)*4.2),len=.12+.14*sea;
@@ -205,18 +227,23 @@ function buildFaces(p){
   }
   return faces;
 }
+let cachedWater=-1,cachedFaces=[];
 function draw(){
+  const quiet=quietMotion(),angle=embedded?(camera*.48+(quiet?0:Math.sin(clock*.32)*.018)):0;
+  cameraCos=Math.cos(angle);cameraSin=Math.sin(angle);bob=embedded&&!quiet?Math.sin(clock*.9)*.055:0;
   ctx.clearRect(0,0,W,H);
   ctx.save();ctx.translate(originX,originY+scale*2.65);ctx.scale(1,.38);
   const shadow=ctx.createRadialGradient(0,0,scale*1.5,0,0,scale*7.9);shadow.addColorStop(0,'#233f3928');shadow.addColorStop(.65,'#233f3913');shadow.addColorStop(1,'#233f3900');ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(0,0,scale*8.4,scale*6.1,0,0,7);ctx.fill();ctx.restore();
-  renderFaces(buildFaces(progress));drawDrop();
+  if(cachedWater!==progress){cachedWater=progress;cachedFaces=buildFaces(progress)}
+  renderFaces(cachedFaces,waterAccents(progress));drawDrop();
 }
 function resize(){let bounds=canvas.parentElement.getBoundingClientRect();W=bounds.width;H=bounds.height;let dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scale=embedded?Math.min(W/19,(H-12)/13.3):Math.min(W/(W<700?19.7:23.8),(H-110)/13.4);originX=W*.5;originY=H*(embedded?.58:W<700?.62:.55);draw()}
 function sync(){let current=Math.min(5,Math.floor(progress+.035));if(current!==stage){stage=current;$('stageNumber').textContent=String(stage+1).padStart(2,'0');$('stageName').textContent=stages[stage][0];$('stageEn').textContent=stages[stage][1];$('stageDesc').innerHTML=stages[stage][2];document.querySelectorAll('.stop').forEach((b,i)=>{b.classList.toggle('active',i===stage);b.classList.toggle('done',i<stage);if(i===stage)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});canvas.setAttribute('aria-label',`自然微缩等距沙盘，当前演化阶段：${stages[stage][0]}`)}$('progress').value=Math.round(progress*200);$('progress').style.setProperty('--fill',`${progress*20}%`);$('progress').setAttribute('aria-valuetext',`${stages[stage][0]}，${Math.round(progress*20)}%`);let seconds=Math.floor(progress*12);$('time').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 01:00`;$('play').setAttribute('aria-label',playing?'暂停演化':'播放演化');$('play').innerHTML=playing?'<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 3h3v10H4zm5 0h3v10H9z"/></svg>':'<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m5 2 9 6-9 6z"/></svg>'}
 $('play').addEventListener('click',()=>{target=null;if(progress>=5){progress=0;playing=true}else playing=!playing;sync()});$('replay').addEventListener('click',()=>{target=null;progress=0;clock=0;playing=true;sync()});$('progress').addEventListener('input',e=>{target=null;playing=false;progress=Number(e.target.value)/200;sync();draw()});document.querySelectorAll('.stop').forEach(b=>b.addEventListener('click',()=>{playing=false;target=Number(b.dataset.stage);if(matchMedia('(prefers-reduced-motion: reduce)').matches){progress=target;target=null}sync()}));$('speed').addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;$('speed').textContent=`${speed}×`;$('speed').setAttribute('aria-label',`播放速度：${speed}倍`)});
-let lastSync=0,lastDraw=0;function frame(now){if(embedded&&now-lastDraw<32){requestAnimationFrame(frame);return}lastDraw=now;let dt=last?Math.min((now-last)/1000,.05):0;last=now;if(!document.hidden){if(playing)clock+=dt*speed;if(target!==null){progress=mix(progress,target,1-Math.exp(-dt*4.8));if(Math.abs(progress-target)<.002){progress=target;target=null}}else if(playing){progress=Math.min(5,progress+dt*speed/12);if(progress===5)playing=false}if(now-lastSync>80){sync();lastSync=now}draw()}requestAnimationFrame(frame)}
+let lastSync=0,lastDraw=0;function frame(now){if(embedded&&now-lastDraw<32){requestAnimationFrame(frame);return}lastDraw=now;let dt=last?Math.min((now-last)/1000,.05):0;last=now;if(!document.hidden&&sceneActive){if(!quietMotion()&&(playing||embedded))clock+=dt*speed;camera=quietMotion()?cameraTarget:mix(camera,cameraTarget,1-Math.exp(-dt*12));if(target!==null){progress=mix(progress,target,1-Math.exp(-dt*4.8));if(Math.abs(progress-target)<.002){progress=target;target=null}}else if(playing){progress=Math.min(5,progress+dt*speed/12);if(progress===5)playing=false}if(!embedded&&now-lastSync>80){sync();lastSync=now}if(!quietMotion()||playing||target!==null)draw()}requestAnimationFrame(frame)}
 if(embedded){
-  window.setRiverProgress=value=>{const next=Number(value);if(!Number.isFinite(next))return;playing=false;if(matchMedia('(prefers-reduced-motion: reduce)').matches){progress=clamp(next,0,5);target=null;sync();draw()}else target=clamp(next,0,5)};
+  window.setRiverPresentation=(scroll,active,reduced)=>{cameraTarget=clamp(Number(scroll)||0,0,1);sceneActive=!!active;nativeReduced=!!reduced;if(quietMotion()){camera=cameraTarget;clock=0;if(target!==null){progress=target;target=null}draw()}};
+  window.setRiverProgress=value=>{const next=Number(value);if(!Number.isFinite(next))return;playing=false;if(quietMotion()){progress=clamp(next,0,5);target=null;sync();draw()}else target=clamp(next,0,5)};
 }
 new ResizeObserver(resize).observe(canvas.parentElement);sync();resize();requestAnimationFrame(frame);
 </script>
