@@ -8,6 +8,17 @@ enum TimePeriod: String, CaseIterable, Identifiable {
         switch self { case .day: .day; case .week: .weekOfYear; case .month: .month }
     }
 
+    func reflectionKey(for date: Date) -> String {
+        let start = interval(containing: date).start
+        // A civil-date key stays stable when the UTC offset changes.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.year, .month, .day], from: start)
+        let kind: String
+        switch self { case .day: kind = "day"; case .week: kind = "week"; case .month: kind = "month" }
+        return "\(kind):\(parts.year!)-\(parts.month!)-\(parts.day!)"
+    }
+
     func interval(containing date: Date) -> DateInterval {
         var calendar = Calendar.current
         calendar.firstWeekday = 2

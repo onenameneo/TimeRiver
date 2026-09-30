@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 enum ActivityKind: String, CaseIterable, Codable, Identifiable {
-    case work, study, life, rest, social, exercise
+    case work, study, rest, sleep, entertainment, exercise, social, food, commute, life
 
     var id: String { rawValue }
 
@@ -10,10 +10,14 @@ enum ActivityKind: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .work: "工作"
         case .study: "学习"
-        case .life: "生活"
         case .rest: "休息"
-        case .social: "陪伴"
+        case .sleep: "睡眠"
+        case .entertainment: "娱乐"
         case .exercise: "运动"
+        case .social: "社交"
+        case .food: "饮食"
+        case .commute: "通勤"
+        case .life: "生活事务"
         }
     }
 
@@ -21,10 +25,14 @@ enum ActivityKind: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .work: "laptopcomputer"
         case .study: "book.closed"
-        case .life: "house"
-        case .rest: "moon.zzz"
-        case .social: "person.2"
+        case .rest: "leaf"
+        case .sleep: "moon.zzz"
+        case .entertainment: "gamecontroller"
         case .exercise: "figure.run"
+        case .social: "person.2"
+        case .food: "fork.knife"
+        case .commute: "tram.fill"
+        case .life: "house"
         }
     }
 
@@ -32,10 +40,14 @@ enum ActivityKind: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .work: .blue
         case .study: .purple
-        case .life: .peach
         case .rest: .mint
-        case .social: .pink
+        case .sleep: .indigo
+        case .entertainment: .red
         case .exercise: .green
+        case .social: .pink
+        case .food: .amber
+        case .commute: .teal
+        case .life: .peach
         }
     }
 }
@@ -135,6 +147,33 @@ final class Goal {
     var color: ColorValue { ColorValue(rawValue: colorRawValue) ?? .purple }
 }
 
+@Model
+final class ReflectionNote {
+    @Attribute(.unique) var periodKey: String
+    var text: String
+
+    init(periodKey: String, text: String = "") {
+        self.periodKey = periodKey
+        self.text = text
+    }
+
+    static func find(key: String, in context: ModelContext) throws -> ReflectionNote? {
+        var descriptor = FetchDescriptor<ReflectionNote>(predicate: #Predicate { $0.periodKey == key })
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
+    }
+
+    /// Explicit saves keep even the final edit before a date/tab change durable.
+    static func write(_ text: String, key: String, in context: ModelContext) throws {
+        if let note = try find(key: key, in: context) {
+            note.text = text
+        } else if !text.isEmpty {
+            context.insert(ReflectionNote(periodKey: key, text: text))
+        }
+        if context.hasChanges { try context.save() }
+    }
+}
+
 struct DefaultCategory {
     let id: UUID
     let kind: ActivityKind
@@ -142,10 +181,14 @@ struct DefaultCategory {
 }
 
 let defaultCategories: [DefaultCategory] = [
-    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000001")!, kind: .work, children: ["专注", "会议", "事务"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000001")!, kind: .work, children: ["深度工作", "会议", "沟通"]),
     DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000002")!, kind: .study, children: ["阅读", "课程", "练习"]),
-    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000003")!, kind: .life, children: ["家务", "出行", "购物"]),
-    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000004")!, kind: .rest, children: ["睡眠", "放松"]),
-    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000005")!, kind: .social, children: ["家人", "朋友"]),
-    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000006")!, kind: .exercise, children: ["散步", "有氧", "力量"])
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000003")!, kind: .rest, children: ["放松", "放空", "冥想"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000004")!, kind: .sleep, children: ["夜间睡眠", "午睡"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000005")!, kind: .entertainment, children: ["游戏", "影音", "兴趣"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000006")!, kind: .exercise, children: ["散步", "有氧", "力量"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000007")!, kind: .social, children: ["家人", "朋友", "聚会"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000008")!, kind: .food, children: ["用餐", "做饭", "茶歇"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000009")!, kind: .commute, children: ["步行", "公共交通", "驾车"]),
+    DefaultCategory(id: UUID(uuidString: "A1000000-0000-0000-0000-000000000010")!, kind: .life, children: ["家务", "购物", "就医"])
 ]

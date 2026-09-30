@@ -7,100 +7,328 @@ struct InsightsView: View {
     @Query(sort: \Goal.createdAt) private var goals: [Goal]
     @State private var period: TimePeriod = .day
     @State private var anchor = Date.now
-    @State private var showingGoals = false
-    @State private var trendCategoryID: UUID?
 
     private var interval: DateInterval { period.interval(containing: anchor) }
-    private var total: TimeInterval { TimeMath.total(entries, in: interval) }
-    private var ranked: [ActivityCategory] {
-        categories.filter { seconds(for: $0) > 0 }.sorted { seconds(for: $0) > seconds(for: $1) }
-    }
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("回顾").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(TimeRiverTheme.ink)
-                    Picker("范围", selection: $period) {
-                        ForEach(TimePeriod.allCases) { item in Text(item.rawValue).tag(item) }
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("复盘")
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .foregroundStyle(TimeRiverTheme.ink)
+                    ReflectionPeriodPicker(period: $period, anchor: $anchor)
+                    ReflectionDistribution(entries: entries, categories: categories,
+                        period: period, anchor: anchor)
+                    ReflectionNoteEditor(periodKey: period.reflectionKey(for: anchor))
+                        .id(period.reflectionKey(for: anchor))
+                    if period != .day || !goals.isEmpty {
+                        ReflectionMoreStatistics(entries: entries, categories: categories,
+                            goals: goals, period: period, interval: interval, anchor: anchor)
                     }
-                    .pickerStyle(.segmented)
-                    rangeSelector
-                    HStack(spacing: 20) {
-                        ZStack {
-                            Circle().stroke(TimeRiverTheme.inset, lineWidth: 10)
-                            Circle().trim(from: 0, to: min(1, total / period.denominator(for: anchor)))
-                                .stroke(TimeRiverTheme.mint, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                            Image(systemName: "drop.fill").font(.title2).foregroundStyle(TimeRiverTheme.mint)
-                        }.frame(width: 76, height: 76).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text("已记录").font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
-                            Text(durationLabel(total)).font(.system(.title2, design: .rounded, weight: .bold))
-                                .foregroundStyle(TimeRiverTheme.ink).contentTransition(.numericText())
-                            Text("占\(period == .day ? "全天" : "完整周期") \(percentText(TimeMath.percent(total, period: period, date: anchor)))")
-                                .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(24).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 26))
-                    if let active = entries.first(where: { $0.isActive }) {
-                        Text("\(TimeRiver.category(for: active, in: categories)?.title ?? active.title)正在计时，停止后计入统计")
-                            .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
-                    }
-                    if !goals.isEmpty {
-                        Picker("视角", selection: $showingGoals) {
-                            Text("分类").tag(false)
-                            Text("目标").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    if showingGoals && !goals.isEmpty { goalBreakdown }
-                    else { categoryBreakdown }
-                    if period != .day { trend }
-                    Text("时长仅来自已结束记录；剩余时间可能包含未记录、正在计时及未来时段。")
-                        .font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
-                        .padding(.top, 5)
                 }
-                .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 110)
+                .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background { AuroraBackground() }
             .toolbar(.hidden, for: .navigationBar)
-        }
-    }
-
-    private var rangeSelector: some View {
-        HStack {
-            Button { anchor = period.moved(anchor, by: -1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("上一个周期")
-            Spacer()
-            Text(period.label(for: anchor)).font(.subheadline.weight(.medium)).foregroundStyle(TimeRiverTheme.ink)
-            Spacer()
-            Button { anchor = period.moved(anchor, by: 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("下一个周期")
-                .disabled(period.interval(containing: anchor).start >= period.interval(containing: .now).start)
-            if period.interval(containing: anchor).start != period.interval(containing: .now).start {
-                Button("当前") { anchor = .now }.font(.caption.weight(.semibold))
-            }
-        }
-        .buttonStyle(RiverPressStyle()).foregroundStyle(TimeRiverTheme.mintDeep)
-    }
-
-    private var categoryBreakdown: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("时间去了哪里").font(.headline).foregroundStyle(TimeRiverTheme.ink)
-            if ranked.isEmpty { RiverEmptyState(symbol: "chart.bar.xaxis", title: "还没有完成的记录", subtitle: "结束计时后，时间分布会出现在这里") }
-            ForEach(ranked, id: \.id) { category in
-                NavigationLink {
-                    CategoryDetailView(category: category, interval: interval, period: period, anchor: anchor)
-                } label: {
-                    StatRow(title: category.title, symbol: category.symbol, color: category.color.color,
-                        seconds: seconds(for: category), denominator: period.denominator(for: anchor),
-                        periodName: period == .day ? "全天" : "周期")
+            .task {
+                #if DEBUG
+                guard previewMode else { return }
+                let arguments = ProcessInfo.processInfo.arguments
+                if arguments.contains("--qa-reflection-week") { period = .week }
+                if arguments.contains("--qa-reflection-month") { period = .month }
+                if arguments.contains("--qa-reflection-empty") { anchor = period.moved(anchor, by: -1) }
+                if arguments.contains("--qa-reflection-note") {
+                    // Let the new period's layout settle before scrolling to its editor.
+                    try? await Task.sleep(for: .milliseconds(200))
+                    proxy.scrollTo(period.reflectionKey(for: anchor), anchor: .top)
                 }
-                .buttonStyle(RiverPressStyle())
+                #endif
+            }
             }
         }
+    }
+}
+
+private struct ReflectionPeriodPicker: View {
+    @Binding var period: TimePeriod
+    @Binding var anchor: Date
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Picker("范围", selection: $period) {
+                ForEach(TimePeriod.allCases) { item in Text(item.rawValue).tag(item) }
+            }
+            .pickerStyle(.segmented)
+            HStack(spacing: 4) {
+                Button { anchor = period.moved(anchor, by: -1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }.accessibilityLabel("上一个周期")
+                Spacer(minLength: 0)
+                Text(period.label(for: anchor))
+                    .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+                    .foregroundStyle(TimeRiverTheme.ink)
+                Spacer(minLength: 0)
+                Button { anchor = period.moved(anchor, by: 1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("下一个周期")
+                .disabled(period.interval(containing: anchor).start >= period.interval(containing: .now).start)
+                if period.interval(containing: anchor).start != period.interval(containing: .now).start {
+                    Button("当前") { anchor = .now }.font(.caption.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            .buttonStyle(RiverPressStyle()).foregroundStyle(TimeRiverTheme.mintDeep)
+        }
+    }
+}
+
+private struct ReflectionSlice: Identifiable {
+    let category: ActivityCategory?
+    let seconds: TimeInterval
+    let start: Double
+    let end: Double
+    var id: String { category?.id.uuidString ?? "unclassified" }
+    var title: String { category?.title ?? "其他记录" }
+    var color: Color { category?.color.chartColor ?? TimeRiverTheme.inkSoft }
+}
+
+private struct ReflectionDistribution: View {
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let period: TimePeriod
+    let anchor: Date
+    private var interval: DateInterval { period.interval(containing: anchor) }
+    private var denominator: TimeInterval { period.denominator(for: anchor) }
+    private var total: TimeInterval { TimeMath.total(entries, in: interval) }
+    private var slices: [ReflectionSlice] {
+        var amounts: [UUID: TimeInterval] = [:]
+        var other: TimeInterval = 0
+        for entry in entries {
+            let seconds = TimeMath.seconds(entry, in: interval)
+            if let category = TimeRiver.category(for: entry, in: categories) {
+                amounts[category.id, default: 0] += seconds
+            } else { other += seconds }
+        }
+        let ranked = categories.filter { amounts[$0.id, default: 0] > 0 }.sorted {
+            let lhs = amounts[$0.id, default: 0], rhs = amounts[$1.id, default: 0]
+            return lhs == rhs ? $0.id.uuidString < $1.id.uuidString : lhs > rhs
+        }
+        var cursor = 0.0
+        var result: [ReflectionSlice] = []
+        for category in ranked {
+            let seconds = amounts[category.id, default: 0]
+            let end = min(1, cursor + seconds / denominator)
+            result.append(ReflectionSlice(category: category, seconds: seconds, start: cursor, end: end))
+            cursor = end
+        }
+        if other > 0 {
+            result.append(ReflectionSlice(category: nil, seconds: other, start: cursor,
+                end: min(1, cursor + other / denominator)))
+        }
+        return result
+    }
+
+    var body: some View {
+        let distribution = slices
+        VStack(alignment: .leading, spacing: 12) {
+            Text("时间分布").font(.headline).foregroundStyle(TimeRiverTheme.ink)
+            ReflectionRing(slices: distribution, total: total, denominator: denominator,
+                periodName: period == .day ? "全天" : "完整周期")
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+            if distribution.isEmpty {
+                Text("还没有已结束的记录，也可以先写下此刻的想法。")
+                    .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                    .padding(.bottom, 8)
+            }
+            VStack(spacing: 0) {
+                ForEach(distribution) { slice in
+                    NavigationLink {
+                        if let category = slice.category {
+                            CategoryDetailView(category: category, interval: interval, period: period, anchor: anchor)
+                        } else {
+                            PeriodRecordListView(title: "其他记录", interval: interval, filter: .unclassified)
+                        }
+                    } label: {
+                        ReflectionCategoryRow(slice: slice, denominator: denominator)
+                    }
+                    .buttonStyle(RiverPressStyle())
+                    if slice.id != distribution.last?.id { Divider().overlay(TimeRiverTheme.border.opacity(0.4)) }
+                }
+            }
+            if let active = entries.first(where: {
+                $0.isActive && $0.startedAt < interval.end && Date.now > interval.start
+            }) {
+                Text("\(TimeRiver.category(for: active, in: categories)?.title ?? active.title)正在计时，停止后计入统计")
+                    .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+            }
+            Text(total > denominator
+                 ? "累计记录超过完整周期，环形图最多显示一圈；请查看明细中的重叠记录。"
+                 : "仅统计已结束记录。灰色部分可能包含未记录、正在计时及未来时段。")
+                .font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+private struct ReflectionRing: View {
+    let slices: [ReflectionSlice]
+    let total: TimeInterval
+    let denominator: TimeInterval
+    let periodName: String
+    @ScaledMetric(relativeTo: .title2) private var diameter: CGFloat = 192
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(TimeRiverTheme.inset, lineWidth: 16)
+            ForEach(slices) { slice in
+                Circle().trim(from: slice.start, to: slice.end)
+                    .stroke(slice.color, style: StrokeStyle(lineWidth: 16, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+            VStack(spacing: 8) {
+                Text("已记录").font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                Text(durationLabel(total))
+                    .font(.system(.title2, design: .rounded, weight: .semibold))
+                    .foregroundStyle(TimeRiverTheme.ink)
+                    .multilineTextAlignment(.center)
+                Text("占\(periodName) \(percentText(total / denominator * 100))")
+                    .font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(28)
+        }
+        .frame(width: min(diameter, 270), height: min(diameter, 270))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("已记录 \(durationLabel(total))，占\(periodName) \(percentText(total / denominator * 100))，各分类详见下方列表")
+    }
+}
+
+private struct ReflectionCategoryRow: View {
+    let slice: ReflectionSlice
+    let denominator: TimeInterval
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(slice.color).frame(width: 8, height: 8).accessibilityHidden(true)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(slice.title).font(.subheadline.weight(.medium))
+                    Text("\(durationLabel(slice.seconds)) · \(percentText(slice.seconds / denominator * 100))")
+                        .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                }
+                Spacer(minLength: 0)
+            } else {
+                Text(slice.title).font(.subheadline.weight(.medium))
+                Spacer(minLength: 6)
+                Text(durationLabel(slice.seconds)).font(.subheadline).monospacedDigit()
+                Text(percentText(slice.seconds / denominator * 100))
+                    .font(.caption).monospacedDigit().foregroundStyle(TimeRiverTheme.inkSoft)
+                    .frame(minWidth: 46, alignment: .trailing)
+            }
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
+        }
+        .foregroundStyle(TimeRiverTheme.ink)
+        .padding(.vertical, 12).frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct ReflectionNoteEditor: View {
+    let periodKey: String
+    @Environment(\.modelContext) private var context
+    @State private var text = ""
+    @State private var loaded = false
+    @State private var saveFailed = false
+    @State private var loadFailed = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("随手复盘").font(.headline).foregroundStyle(TimeRiverTheme.ink)
+                Spacer()
+                if isFocused {
+                    Button("完成") { isFocused = false }
+                        .font(.subheadline).foregroundStyle(TimeRiverTheme.mintDeep)
+                        .frame(minHeight: 44)
+                } else if loaded && !saveFailed && !text.isEmpty {
+                    Text("已保存").font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                }
+            }
+            TextField("随手复盘", text: Binding(
+                get: { text },
+                set: { value in text = value; save() }
+            ), prompt: Text("有什么发现？下次想怎么安排？").foregroundStyle(TimeRiverTheme.inkSoft), axis: .vertical)
+            .lineLimit(4...12)
+            .font(.body).foregroundStyle(TimeRiverTheme.ink)
+            .tint(TimeRiverTheme.mintDeep)
+            .focused($isFocused)
+            .disabled(!loaded)
+            .accessibilityLabel("随手复盘笔记")
+            .accessibilityIdentifier("reflection-note")
+            if loadFailed || saveFailed {
+                HStack {
+                    Text(loadFailed ? "暂时无法读取笔记" : "尚未保存，请重试")
+                        .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                    Button("重试") { if loadFailed { load() } else { save() } }
+                        .font(.caption.weight(.semibold)).foregroundStyle(TimeRiverTheme.mintDeep)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .padding(20)
+        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+        .onAppear { if !loaded { load() } }
+    }
+
+    private func load() {
+        do {
+            text = try ReflectionNote.find(key: periodKey, in: context)?.text ?? ""
+            loaded = true
+            loadFailed = false
+        } catch { loadFailed = true }
+    }
+
+    private func save() {
+        do {
+            try ReflectionNote.write(text, key: periodKey, in: context)
+            saveFailed = false
+        } catch { saveFailed = true }
+    }
+}
+
+private struct ReflectionMoreStatistics: View {
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let goals: [Goal]
+    let period: TimePeriod
+    let interval: DateInterval
+    let anchor: Date
+    @State private var trendCategoryID: UUID?
+
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 20) {
+                if period != .day { trend }
+                if !goals.isEmpty { goalBreakdown }
+            }.padding(.top, 16)
+        } label: {
+            Text("更多统计").font(.subheadline.weight(.medium)).foregroundStyle(TimeRiverTheme.ink)
+                .frame(minHeight: 44)
+        }
+        .tint(TimeRiverTheme.mintDeep)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 20))
     }
 
     private var goalBreakdown: some View {
@@ -167,7 +395,7 @@ struct InsightsView: View {
                                 Text(values[index] > 0 ? formatDuration(values[index]) : "—")
                                     .font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
                                 RoundedRectangle(cornerRadius: 4)
-                                    .fill(values[index] > 0 ? TimeRiverTheme.mint : Color.gray.opacity(0.16))
+                                    .fill(values[index] > 0 ? TimeRiverTheme.mint : TimeRiverTheme.inset)
                                     .frame(width: 29, height: max(5, values[index] / maximum * 82))
                                     .frame(height: 82, alignment: .bottom)
                                 Text(day.start.formatted(.dateTime.day()))
@@ -185,10 +413,6 @@ struct InsightsView: View {
         .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    private func seconds(for item: ActivityCategory) -> TimeInterval {
-        entries.filter { TimeRiver.category(for: $0, in: categories)?.id == item.id }
-            .reduce(0) { $0 + TimeMath.seconds($1, in: interval) }
-    }
 }
 
 private struct StatRow: View {
@@ -284,7 +508,7 @@ struct CategoryDetailView: View {
 }
 
 enum RecordFilter {
-    case all, category(UUID), subcategory(UUID), unsubcategorized(UUID), goal(UUID), unlinked
+    case all, unclassified, category(UUID), subcategory(UUID), unsubcategorized(UUID), goal(UUID), unlinked
 }
 
 struct PeriodRecordListView: View {
@@ -302,6 +526,7 @@ struct PeriodRecordListView: View {
             guard TimeMath.seconds(entry, in: interval) > 0 else { return false }
             switch filter {
             case .all: return true
+            case .unclassified: return TimeRiver.category(for: entry, in: categories) == nil
             case .category(let id): return TimeRiver.category(for: entry, in: categories)?.id == id
             case .subcategory(let id): return entry.subcategoryID == id
             case .unsubcategorized(let id): return TimeRiver.category(for: entry, in: categories)?.id == id && entry.subcategoryID == nil

@@ -1,29 +1,28 @@
+import AppIntents
 import SwiftData
 import SwiftUI
 
 @main
 struct TimeRiverApp: App {
-    init() {
-        // 实时活动上的「停止」按钮是 LiveActivityIntent，系统会在 App
-        // 进程里执行它，可能只是为这一个动作把 App 拉起来。回调放在
-        // init 注册，避免界面还没出现时按钮点了没反应。
-        TimeActivityBridge.stopHandler = { await stopActiveEntry() }
-    }
-
     var body: some Scene {
         WindowGroup { RootView() }
             .modelContainer(TimeRiverStore.shared)
     }
 }
 
-/// 结束正在计时的记录。灵动岛／锁屏上的「停止」按钮与 App 内停止共用这一条路径。
+/// 结束正在计时的记录，供灵动岛／锁屏上的 App Intent 调用。
 @MainActor
-private func stopActiveEntry() async {
+func stopActiveEntry() async throws {
     let context = TimeRiverStore.shared.mainContext
     let descriptor = FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.endedAt == nil })
-    if let found = try? context.fetch(descriptor), let entry = found.first {
+    if let entry = try context.fetch(descriptor).first {
         entry.endedAt = .now
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
     await TimeActivityController.endAll()
 }
@@ -31,6 +30,7 @@ private func stopActiveEntry() async {
 enum AppTab: Hashable { case timeline, goals, insights, recordAction }
 
 struct RootView: View {
+    @AppStorage("riverAppearance") private var appearance = RiverAppearance.system
     @Environment(\.modelContext) private var modelContext
     @Query private var categories: [ActivityCategory]
     @Query private var goals: [Goal]
@@ -81,7 +81,7 @@ struct RootView: View {
                 TabView(selection: $selection) {
                     TimelineHomeView(recordMenuPresented: recordMenuPresented).tabItem { Label("时间流", systemImage: "drop.fill") }.tag(AppTab.timeline)
                     GoalsView().tabItem { Label("目标", systemImage: "flag") }.tag(AppTab.goals)
-                    InsightsView().tabItem { Label("回顾", systemImage: "chart.bar.xaxis") }.tag(AppTab.insights)
+                    InsightsView().tabItem { Label("复盘", systemImage: "chart.pie") }.tag(AppTab.insights)
                 }
                 .modifier(RiverBottomAccessory(isEnabled: selection == .timeline,
                     accessory: RiverRecordAccessory(
@@ -106,12 +106,16 @@ struct RootView: View {
             if phase == .active { syncLiveActivity() }
         }
         .tint(TimeRiverTheme.mint)
+        .preferredColorScheme(appearance.colorScheme)
         .environment(\.locale, Locale(identifier: "zh_CN"))
         .background { AuroraBackground() }
         .task {
             prepareData()
             syncLiveActivity()
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--qa-reflection") {
+                selection = .insights
+            }
             if ProcessInfo.processInfo.arguments.contains("--qa-goals") {
                 selection = .goals
             }
@@ -119,9 +123,9 @@ struct RootView: View {
                 startActiveRecordForQA()
             }
             if ProcessInfo.processInfo.arguments.contains("--qa-stop-intent") {
-                // 走灵动岛「停止」按钮的同一段代码，验证 App Intent 的落库路径。
+                // 执行与锁屏按钮相同的 App Intent。
                 try? await Task.sleep(for: .seconds(8))
-                await TimeActivityBridge.stopHandler?()
+                _ = try? await StopRecordingIntent().perform()
             }
             if ProcessInfo.processInfo.arguments.contains("--qa-native-tabs") {
                 try? await Task.sleep(for: .seconds(3))
@@ -243,7 +247,7 @@ private struct RiverProminentTabs: View {
             Tab("目标", systemImage: "flag", value: AppTab.goals) {
                 GoalsView().riverPageEnter()
             }
-            Tab("回顾", systemImage: "chart.bar.xaxis", value: AppTab.insights) {
+            Tab("复盘", systemImage: "chart.pie", value: AppTab.insights) {
                 InsightsView().riverPageEnter()
             }
             if selection == .timeline {
@@ -500,6 +504,7 @@ struct TimelineHomeView: View {
                     .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
             }
             Spacer()
+            RiverAppearanceMenu()
             NavigationLink { CategoryManagerView() } label: {
                 Image(systemName: "square.grid.2x2")
                     .font(.system(size: 18, weight: .medium))
@@ -532,7 +537,7 @@ struct TimelineHomeView: View {
                 Button { showingManual = true } label: {
                     Label("补记", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(TimeRiverTheme.mintDeep)
                         .padding(.horizontal, 16).frame(minHeight: 44)
-                        .background(TimeRiverTheme.inset, in: Capsule())
+                        .background(TimeRiverTheme.accentSurface, in: Capsule())
                 }.buttonStyle(RiverPressStyle())
             }
             daySelector

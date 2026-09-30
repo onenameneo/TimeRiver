@@ -10,7 +10,7 @@ enum TimeRiverStore {
     static let shared: ModelContainer = makeContainer()
 
     private static func makeContainer() -> ModelContainer {
-        let schema = Schema([TimeEntry.self, Goal.self, ActivityCategory.self, ActivitySubcategory.self])
+        let schema = Schema([TimeEntry.self, Goal.self, ActivityCategory.self, ActivitySubcategory.self, ReflectionNote.self])
         do {
             return try ModelContainer(for: schema,
                 configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: previewMode))

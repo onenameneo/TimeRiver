@@ -120,7 +120,7 @@ struct TimerStartMenu: View {
                                         .foregroundStyle(TimeRiverTheme.ink)
                                 }
                                 .frame(maxWidth: .infinity).frame(minHeight: 76)
-                                .background(selected ? TimeRiverTheme.mint.opacity(0.16) : TimeRiverTheme.surface.opacity(0.30),
+                                .background(selected ? TimeRiverTheme.accentSurface : TimeRiverTheme.surface.opacity(0.65),
                                     in: RoundedRectangle(cornerRadius: 18))
                                 .overlay(alignment: .topTrailing) {
                                     if selected {
@@ -163,13 +163,13 @@ struct TimerStartMenu: View {
                 .frame(maxHeight: .infinity)
             Button { start() } label: {
                 Label("开始计时", systemImage: "play.fill").font(.body.weight(.semibold))
-                    .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48)
+                    .foregroundStyle(TimeRiverTheme.onButton).frame(maxWidth: .infinity).frame(height: 48)
                     .background(TimeRiverTheme.button, in: Capsule())
             }
             .disabled(selectedCategory == nil || entries.contains { $0.isActive })
             .buttonStyle(RiverPressStyle())
         }
-        .padding(20).frame(height: min(selectedCategory == nil ? 352 : 456, maximumHeight))
+        .padding(20).frame(height: min(selectedCategory == nil ? 500 : 540, maximumHeight))
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: categoryID)
         .sensoryFeedback(.selection, trigger: categoryID)
 

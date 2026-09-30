@@ -5,6 +5,7 @@ import os
 
 /// RealityKit's non-AR renderer preserves iOS 17 support without a camera session.
 struct RiverSceneView: UIViewRepresentable {
+    @Environment(\.colorScheme) private var colorScheme
     let progress: Double
     var scrollProgress: Double = 0
     var active = true
@@ -39,6 +40,9 @@ struct RiverSceneView: UIViewRepresentable {
         private let water = ModelEntity()
         private let waterWalls = ModelEntity()
         private let camera = PerspectiveCamera()
+        private let sun = DirectionalLight()
+        private let fill = DirectionalLight()
+        private var night: Bool?
         private var glints: [ModelEntity] = []
         private var vegetation: [(Entity, Float)] = []
         private var settings: RiverSceneView?
@@ -48,11 +52,7 @@ struct RiverSceneView: UIViewRepresentable {
         private var clock: Float = 0
         private var accumulated: Double = 0
         var subscription: Cancellable?
-        private let waterMaterials = [
-            SimpleMaterial(color: UIColor(red: 0.36, green: 0.72, blue: 0.67, alpha: 1), roughness: 0.24, isMetallic: false),
-            SimpleMaterial(color: UIColor(red: 0.16, green: 0.56, blue: 0.57, alpha: 1), roughness: 0.19, isMetallic: false),
-            SimpleMaterial(color: UIColor(red: 0.08, green: 0.38, blue: 0.45, alpha: 1), roughness: 0.16, isMetallic: false)
-        ]
+        private var waterMaterials: [SimpleMaterial] = []
 
         func install(in view: ARView) {
             self.view = view
@@ -62,19 +62,18 @@ struct RiverSceneView: UIViewRepresentable {
             landscape.addChild(waterWalls)
             view.scene.addAnchor(anchor)
             camera.camera.fieldOfViewInDegrees = 34
-            let sun = DirectionalLight()
             sun.light.color = UIColor(red: 1, green: 0.93, blue: 0.81, alpha: 1)
             sun.light.intensity = 2200
             sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 40, depthBias: 2)
             sun.look(at: .zero, from: [-8, 15, 9], relativeTo: nil)
             anchor.addChild(sun)
-            let fill = DirectionalLight()
             fill.light.color = UIColor(red: 0.76, green: 0.87, blue: 1, alpha: 1)
             fill.light.intensity = 900
             fill.look(at: .zero, from: [6, 9, -7], relativeTo: nil)
             anchor.addChild(fill)
             do {
-                let colors: [UInt32] = [0xC6BC96, 0x94AF83, 0x779776, 0xADAF9C, 0xB8A78B, 0xD5C6AA, 0xA99379]
+                // 沙色河床、草甸与高坡；暖砂岩地层避免整体罩上一层灰绿。
+                let colors: [UInt32] = [0xDBCC9F, 0x9ACA83, 0x6FAE72, 0xB4CB98, 0xC4A775, 0xE9D5AE, 0xA98760]
                 let materials = colors.map { SimpleMaterial(color: Self.color($0), roughness: 0.92, isMetallic: false) }
                 let terrain = ModelEntity(mesh: try resource(RiverGeometry.terrain(), name: "Sculpted valley"), materials: materials)
                 landscape.addChild(terrain)
@@ -110,7 +109,7 @@ struct RiverSceneView: UIViewRepresentable {
             let trunkMesh = MeshResource.generateBox(size: [0.075, 0.55, 0.075], cornerRadius: 0.025)
             let trunkMaterial = SimpleMaterial(color: Self.color(0x806B54), roughness: 1, isMetallic: false)
             let crownMesh = MeshResource.generateSphere(radius: 0.33)
-            let leaves = [0x426B58, 0x577F60, 0x71946B].map { SimpleMaterial(color: Self.color(UInt32($0)), roughness: 0.9, isMetallic: false) }
+            let leaves = [0x287458, 0x449465, 0x83B66D].map { SimpleMaterial(color: Self.color(UInt32($0)), roughness: 0.9, isMetallic: false) }
             for i in 0..<76 {
                 let x = sin(Float(i) * 43.17) * 4.4, z = cos(Float(i) * 17.31) * 4.35
                 let y = RiverGeometry.height(x, z)
@@ -134,7 +133,7 @@ struct RiverSceneView: UIViewRepresentable {
                 vegetation.append((tree, y))
             }
             let rockMesh = MeshResource.generateSphere(radius: 0.22)
-            let stone = SimpleMaterial(color: Self.color(0xB3B4A3), roughness: 1, isMetallic: false)
+            let stone = SimpleMaterial(color: Self.color(0xDDD3B8), roughness: 1, isMetallic: false)
             for i in 0..<24 {
                 let z = -4.3 + Float(i) * 0.36
                 let x = RiverGeometry.channel(z) + (i.isMultiple(of: 2) ? -1 : 1) * (1.16 + Float(i % 3) * 0.14)
@@ -160,6 +159,7 @@ struct RiverSceneView: UIViewRepresentable {
             #endif
             let first = settings == nil
             settings = value
+            updateAppearance(value.colorScheme == .dark)
             target = value.progress.isFinite ? Float(min(5, max(0, value.progress))) : 0
             #if DEBUG
             if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "--river-stage"),
@@ -181,6 +181,28 @@ struct RiverSceneView: UIViewRepresentable {
                 accumulated = 0
             }
             diagnostics()
+        }
+        // 更新现有灯光与材质，切换外观不重建场景、不重置计时或水量。
+        private func updateAppearance(_ isNight: Bool) {
+            guard night != isNight else { return }
+            night = isNight
+            sun.light.color = Self.color(isNight ? 0xB8D5ED : 0xFFF4DF)
+            sun.light.intensity = isNight ? 850 : 2200
+            fill.light.color = Self.color(isNight ? 0x82B9D8 : 0xDDEFFF)
+            fill.light.intensity = isNight ? 380 : 850
+            view?.environment.lighting.intensityExponent = isNight ? -0.6 : 0
+            let colors: [UInt32] = isNight
+                ? [0x409BAA, 0x28788F, 0x1B526F]
+                : [0x76CECD, 0x35AABF, 0x237DAB]
+            waterMaterials = colors.map {
+                SimpleMaterial(color: Self.color($0), roughness: 0.28, isMetallic: false)
+            }
+            if var model = water.model { model.materials = waterMaterials; water.model = model }
+            if var model = waterWalls.model { model.materials = waterMaterials; waterWalls.model = model }
+            let foam = UnlitMaterial(color: Self.color(isNight ? 0x83C9D9 : 0xDCF8F3))
+            for glint in glints {
+                if var model = glint.model { model.materials = [foam]; glint.model = model }
+            }
         }
         private func tick(_ delta: TimeInterval) {
             accumulated += min(delta, 0.1)
@@ -239,7 +261,7 @@ struct RiverSceneView: UIViewRepresentable {
         private func diagnostics() {
             #if DEBUG
             guard ProcessInfo.processInfo.arguments.contains("--preview-diagnostics") else { return }
-            let message = "renderer=RealityKit progress=\(target) active=\(settings?.active ?? false) reducedMotion=\(settings?.reducedMotion ?? false) animationSubscribed=\(subscription != nil) clock=\(clock) renderedStep=\(renderedStep)"
+            let message = "renderer=RealityKit night=\(night == true) progress=\(target) active=\(settings?.active ?? false) reducedMotion=\(settings?.reducedMotion ?? false) animationSubscribed=\(subscription != nil) clock=\(clock) renderedStep=\(renderedStep)"
             try? message.write(toFile: NSTemporaryDirectory() + "river-scene.txt", atomically: true, encoding: .utf8)
             #endif
         }

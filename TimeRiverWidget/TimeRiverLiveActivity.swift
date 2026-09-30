@@ -8,8 +8,8 @@ struct TimeRiverLiveActivity: Widget {
         ActivityConfiguration(for: TimeActivityAttributes.self) { context in
             ActivityCard(attributes: context.attributes)
                 .padding(16)
-                .activityBackgroundTint(Color(red: 0.065, green: 0.085, blue: 0.08))
-                .activitySystemActionForegroundColor(.white)
+                .activityBackgroundTint(TimeRiverTheme.activityBackground)
+                .activitySystemActionForegroundColor(TimeRiverTheme.activityInk)
         } dynamicIsland: { context in
             let tint = activityTint(context.attributes.colorName)
             return DynamicIsland {
@@ -21,7 +21,7 @@ struct TimeRiverLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     Text("Time River")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(TimeRiverTheme.activitySecondary)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     ActivityCard(attributes: context.attributes)
@@ -54,16 +54,10 @@ private struct ActivityCard: View {
             ActivityHeading(categoryTitle: attributes.categoryTitle,
                 goalTitle: attributes.goalTitle, symbol: attributes.symbol,
                 tint: activityTint(attributes.colorName))
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    ActivityTiming(startedAt: attributes.startedAt)
-                    Spacer(minLength: 0)
-                    StopButton()
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    ActivityTiming(startedAt: attributes.startedAt)
-                    StopButton()
-                }
+            HStack(spacing: 12) {
+                ActivityTiming(startedAt: attributes.startedAt)
+                Spacer(minLength: 0)
+                StopButton()
             }
         }
     }
@@ -75,10 +69,10 @@ private struct ActivityTiming: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             ElapsedClock(startedAt: startedAt)
-                .foregroundStyle(.white)
+                .foregroundStyle(TimeRiverTheme.activityInk)
             Text("开始于 \(startedAt, format: .dateTime.hour().minute())")
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(TimeRiverTheme.activitySecondary)
                 .lineLimit(1)
         }
     }
@@ -101,12 +95,12 @@ private struct ActivityHeading: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(categoryTitle)
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(TimeRiverTheme.activityInk)
                     .lineLimit(1)
                 if let goalTitle, !goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(goalTitle)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(TimeRiverTheme.activitySecondary)
                         .lineLimit(1)
                 } else {
                     Text("正在计时")
@@ -129,10 +123,10 @@ private struct StopButton: View {
         Button(intent: StopRecordingIntent()) {
             Label("结束", systemImage: "stop.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(TimeRiverTheme.activityInk)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
-                .background(.white.opacity(0.12), in: Capsule())
+                .background(TimeRiverTheme.activityControl, in: Capsule())
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)

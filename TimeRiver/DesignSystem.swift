@@ -12,6 +12,10 @@ extension ColorValue {
         case .mint: "薄荷绿"
         case .pink: "粉色"
         case .green: "绿色"
+        case .indigo: "靛蓝色"
+        case .red: "红色"
+        case .amber: "琥珀色"
+        case .teal: "青色"
         }
     }
 }
@@ -19,7 +23,7 @@ extension ColorValue {
 struct AuroraBackground: View {
     var body: some View {
         TimeRiverTheme.page.overlay(alignment: .top) {
-            RadialGradient(colors: [TimeRiverTheme.mint.opacity(0.10), .clear],
+            RadialGradient(colors: [TimeRiverTheme.chartBlue.opacity(0.07), .clear],
                 center: .topTrailing, startRadius: 0, endRadius: 420)
         }.ignoresSafeArea()
     }
@@ -106,7 +110,7 @@ struct RiverRecordPanelSurface: View {
 }
 
 struct GlassSurface<Content: View>: View {
-    var tint: Color = .white.opacity(0.45)
+    var tint: Color = TimeRiverTheme.surface
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -114,8 +118,8 @@ struct GlassSurface<Content: View>: View {
             .background(.ultraThinMaterial)
             .background(tint)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.62), lineWidth: 1) }
-            .shadow(color: TimeRiverTheme.ink.opacity(0.10), radius: 22, y: 10)
+            .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(TimeRiverTheme.border, lineWidth: 1) }
+            .shadow(color: TimeRiverTheme.shadow, radius: 16, y: 6)
     }
 }
 
@@ -195,7 +199,7 @@ struct RiverRecordOverlay: View {
     let sourceFrame: CGRect
     let onStarted: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var panelHeight: CGFloat = 352
+    @State private var panelHeight: CGFloat = 500
     @AccessibilityFocusState private var menuFocused: Bool
 
     var body: some View {
@@ -210,7 +214,7 @@ struct RiverRecordOverlay: View {
             let target = CGRect(x: left, y: top, width: width, height: height)
             ZStack(alignment: .topLeading) {
                 if isPresented {
-                    Color.black.opacity(0.035)
+                    TimeRiverTheme.scrim
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { isPresented = false }
@@ -252,5 +256,52 @@ private struct RiverMenuOriginTransform: ViewModifier {
             .scaleEffect(x: scaleX, y: scaleY)
             .offset(offset)
             .opacity(opacity)
+    }
+}
+
+/// 仅保存外观偏好；nil 让系统自动管理日夜切换。
+enum RiverAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .light: "浅色"
+        case .dark: "深色"
+        }
+    }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+struct RiverAppearanceMenu: View {
+    @AppStorage("riverAppearance") private var appearance = RiverAppearance.system
+
+    var body: some View {
+        Menu {
+            ForEach(RiverAppearance.allCases) { option in
+                Button {
+                    appearance = option
+                } label: {
+                    if appearance == option {
+                        Label(option.title, systemImage: "checkmark")
+                    } else {
+                        Text(option.title)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "circle.lefthalf.filled")
+                .font(.system(size: 18, weight: .medium))
+                .frame(width: 46, height: 46)
+                .background(TimeRiverTheme.surface.opacity(0.8), in: Circle())
+        }
+        .accessibilityLabel("外观")
+        .accessibilityValue(appearance.title)
     }
 }

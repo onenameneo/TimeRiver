@@ -36,9 +36,15 @@ enum TimeActivityController {
             return
         }
         // 结束时换记录或重复启动遗留的活动，避免同时挂着两条。
-        await end(activities.filter { $0.attributes.entryID != activeEntry.id })
+        await end(activities.filter {
+            $0.attributes.entryID != activeEntry.id ||
+                $0.attributes.interactionVersion != TimeActivityAttributes.currentInteractionVersion
+        })
         guard !Task.isCancelled else { return }
-        guard !Activity<TimeActivityAttributes>.activities.contains(where: { $0.attributes.entryID == activeEntry.id })
+        guard !Activity<TimeActivityAttributes>.activities.contains(where: {
+            $0.attributes.entryID == activeEntry.id &&
+                $0.attributes.interactionVersion == TimeActivityAttributes.currentInteractionVersion
+        })
         else { return }
 
         let attributes = TimeActivityAttributes(
