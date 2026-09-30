@@ -40,10 +40,7 @@ enum ActivityKind: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-enum ColorValue: String, Codable, CaseIterable, Identifiable {
-    case blue, purple, peach, mint, pink, green
-    var id: Self { self }
-}
+// `ColorValue` 位于 Palette.swift，与实时活动 Widget 共用。
 
 @Model
 final class TimeEntry {

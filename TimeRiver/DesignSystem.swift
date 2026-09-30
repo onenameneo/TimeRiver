@@ -1,28 +1,7 @@
 import SwiftUI
 import UIKit
 
-enum TimeRiverTheme {
-    private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat((hex >> 16) & 255) / 255,
-                green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
-        })
-    }
-    static let ink = adaptive(0x203D38, 0xE4EFEB)
-    static let inkSoft = adaptive(0x677C75, 0xA4BAB1)
-    static let mint = adaptive(0x237F6F, 0x65BEA6)
-    static let mintDeep = adaptive(0x216C60, 0x8CD5BC)
-    static let page = adaptive(0xF4F5EF, 0x14251F)
-    static let surface = adaptive(0xFFFFFF, 0x20362E)
-    static let inset = adaptive(0xECF1E9, 0x2C4439)
-    static let button = adaptive(0x237F6F, 0x237F6F)
-    static let blue = Color(red: 0.306, green: 0.561, blue: 0.753)
-    static let purple = Color(red: 0.486, green: 0.420, blue: 0.702)
-    static let peach = Color(red: 0.910, green: 0.584, blue: 0.431)
-    static let pink = Color(red: 1.0, green: 0.435, blue: 0.612)
-    static let green = Color(red: 0.455, green: 0.765, blue: 0.318)
-}
+// 配色与 `ColorValue.color` 位于 Palette.swift，与实时活动 Widget 共用。
 
 extension ColorValue {
     var label: String {
@@ -33,17 +12,6 @@ extension ColorValue {
         case .mint: "薄荷绿"
         case .pink: "粉色"
         case .green: "绿色"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .blue: TimeRiverTheme.blue
-        case .purple: TimeRiverTheme.purple
-        case .peach: TimeRiverTheme.peach
-        case .mint: TimeRiverTheme.mint
-        case .pink: TimeRiverTheme.pink
-        case .green: TimeRiverTheme.green
         }
     }
 }
@@ -120,6 +88,23 @@ struct RiverEmptyState: View {
     }
 }
 
+/// One native material behind the record panel; its content keeps stable identity.
+struct RiverRecordPanelSurface: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
+
+    var body: some View {
+        if reduceTransparency {
+            shape.fill(TimeRiverTheme.surface)
+        } else if #available(iOS 26, *) {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(.regularMaterial)
+        }
+    }
+}
+
 struct GlassSurface<Content: View>: View {
     var tint: Color = .white.opacity(0.45)
     @ViewBuilder var content: () -> Content
@@ -154,4 +139,118 @@ func formatDuration(_ seconds: TimeInterval) -> String {
 func timerDuration(_ seconds: TimeInterval) -> String {
     let value = max(0, Int(seconds))
     return String(format: "%02d:%02d:%02d", value / 3600, (value / 60) % 60, value % 60)
+}
+
+
+/// Read the public source-item geometry, without relying on tab-bar subviews or screen ratios.
+@available(iOS 27, *)
+struct RiverTabActionFrameReader: UIViewControllerRepresentable {
+    let onChange: (CGRect) -> Void
+
+    func makeUIViewController(context: Context) -> FrameReaderController {
+        FrameReaderController(onChange: onChange)
+    }
+
+    func updateUIViewController(_ controller: FrameReaderController, context: Context) {
+        controller.onChange = onChange
+        controller.scheduleRead()
+    }
+
+    final class FrameReaderController: UIViewController {
+        var onChange: (CGRect) -> Void
+        private var readScheduled = false
+        init(onChange: @escaping (CGRect) -> Void) {
+            self.onChange = onChange
+            super.init(nibName: nil, bundle: nil)
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+        }
+        override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); scheduleRead() }
+        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); scheduleRead() }
+        func scheduleRead() {
+            guard !readScheduled else { return }
+            readScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.readScheduled = false
+                guard let window = self.view.window,
+                      let tab = self.tabBarController?.tabs.first(where: {
+                          $0.title == "开始记录" || $0.title == "结束并保存"
+                      }) else { return }
+                guard let frame = tab.frame(in: window), frame.width > 0, frame.height > 0 else { return }
+                self.onChange(frame)
+            }
+        }
+    }
+}
+
+/// A non-presenting overlay preserves the underlying page and RealityKit scene lifetimes.
+@available(iOS 27, *)
+struct RiverRecordOverlay: View {
+    @Binding var isPresented: Bool
+    let sourceFrame: CGRect
+    let onStarted: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var panelHeight: CGFloat = 352
+    @AccessibilityFocusState private var menuFocused: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            let global = geometry.frame(in: .global)
+            let source = sourceFrame.offsetBy(dx: -global.minX, dy: -global.minY)
+            let width = min(340, max(0, geometry.size.width - 24))
+            let availableHeight = max(180, min(570, source.minY - 24))
+            let height = min(panelHeight, availableHeight)
+            let left = max(12, min(source.maxX - width, geometry.size.width - width - 12))
+            let top = max(12, source.minY - height - 12)
+            let target = CGRect(x: left, y: top, width: width, height: height)
+            ZStack(alignment: .topLeading) {
+                if isPresented {
+                    Color.black.opacity(0.035)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { isPresented = false }
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                    TimerStartMenu(onClose: { isPresented = false }, onStarted: onStarted,
+                        maximumHeight: availableHeight)
+                        .frame(width: width)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+                        .background { RiverRecordPanelSurface() }
+                        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityFocused($menuFocused)
+                        .accessibilityAction(.escape) { isPresented = false }
+                        .transition(reduceMotion ? .opacity : .modifier(
+                            active: RiverMenuOriginTransform(scaleX: source.width / width,
+                                scaleY: source.height / height,
+                                offset: CGSize(width: source.midX - target.midX, height: source.midY - target.midY), opacity: 0),
+                            identity: RiverMenuOriginTransform(scaleX: 1, scaleY: 1, offset: .zero, opacity: 1)))
+                        .position(x: target.midX, y: target.midY)
+                }
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: isPresented ? 0.44 : 0.38, dampingFraction: 0.72), value: isPresented)
+            .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86), value: panelHeight)
+            .onChange(of: isPresented) { _, expanded in menuFocused = expanded }
+        }
+        .allowsHitTesting(isPresented)
+    }
+}
+
+private struct RiverMenuOriginTransform: ViewModifier {
+    let scaleX: CGFloat
+    let scaleY: CGFloat
+    let offset: CGSize
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: scaleX, y: scaleY)
+            .offset(offset)
+            .opacity(opacity)
+    }
 }

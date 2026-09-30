@@ -3,19 +3,29 @@ import SwiftUI
 
 @main
 struct TimeRiverApp: App {
+    init() {
+        // 实时活动上的「停止」按钮是 LiveActivityIntent，系统会在 App
+        // 进程里执行它，可能只是为这一个动作把 App 拉起来。回调放在
+        // init 注册，避免界面还没出现时按钮点了没反应。
+        TimeActivityBridge.stopHandler = { await stopActiveEntry() }
+    }
+
     var body: some Scene {
         WindowGroup { RootView() }
-            .modelContainer(for: [TimeEntry.self, Goal.self, ActivityCategory.self, ActivitySubcategory.self],
-                inMemory: previewMode)
+            .modelContainer(TimeRiverStore.shared)
     }
 }
 
-private var previewMode: Bool {
-    #if DEBUG
-    ProcessInfo.processInfo.arguments.contains("--preview-data")
-    #else
-    false
-    #endif
+/// 结束正在计时的记录。灵动岛／锁屏上的「停止」按钮与 App 内停止共用这一条路径。
+@MainActor
+private func stopActiveEntry() async {
+    let context = TimeRiverStore.shared.mainContext
+    let descriptor = FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.endedAt == nil })
+    if let found = try? context.fetch(descriptor), let entry = found.first {
+        entry.endedAt = .now
+        try? context.save()
+    }
+    await TimeActivityController.endAll()
 }
 
 enum AppTab: Hashable { case timeline, goals, insights, recordAction }
@@ -29,8 +39,18 @@ struct RootView: View {
     @State private var recordMenuPresented = false
     @State private var saved = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     private var activeEntry: TimeEntry? { entries.first { $0.isActive } }
+
+    /// 实时活动只跟随「当前是否有进行中的记录」这一个状态。
+    /// 开始、停止、编辑结束以及重装后重启都会收敛到同一条路径，
+    /// 不必在每个按钮里单独埋点。
+    private func syncLiveActivity() {
+        TimeActivityController.sync(activeEntry: activeEntry,
+            category: activeEntry.flatMap { category(for: $0, in: categories) },
+            goal: activeEntry.flatMap { goal(for: $0, in: goals) })
+    }
 
     private func setRecordMenu(_ expanded: Bool) {
         recordMenuPresented = expanded
@@ -81,12 +101,25 @@ struct RootView: View {
         .onChange(of: selection) { _, newValue in
             if newValue != .timeline && recordMenuPresented { setRecordMenu(false) }
         }
+        .onChange(of: activeEntry?.id) { _, _ in syncLiveActivity() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { syncLiveActivity() }
+        }
         .tint(TimeRiverTheme.mint)
         .environment(\.locale, Locale(identifier: "zh_CN"))
         .background { AuroraBackground() }
         .task {
             prepareData()
+            syncLiveActivity()
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--qa-active-record") {
+                startActiveRecordForQA()
+            }
+            if ProcessInfo.processInfo.arguments.contains("--qa-stop-intent") {
+                // 走灵动岛「停止」按钮的同一段代码，验证 App Intent 的落库路径。
+                try? await Task.sleep(for: .seconds(8))
+                await TimeActivityBridge.stopHandler?()
+            }
             if ProcessInfo.processInfo.arguments.contains("--qa-native-tabs") {
                 try? await Task.sleep(for: .seconds(3))
                 withAnimation(.smooth(duration: 0.55)) { selection = .goals }
@@ -141,10 +174,21 @@ struct RootView: View {
         #endif
         try? modelContext.save()
     }
+
+    #if DEBUG
+    /// QA：立刻创建一条已经跑了 22 分钟的进行中记录，用来检查时间流里
+    /// 的进行中行与实时活动，不需要手动点开始。
+    private func startActiveRecordForQA() {
+        guard !entries.contains(where: { $0.isActive }) else { return }
+        let item = defaultCategories[0]
+        modelContext.insert(TimeEntry(title: item.kind.label, kind: item.kind,
+            startedAt: .now.addingTimeInterval(-22 * 60), categoryID: item.id))
+        try? modelContext.save()
+    }
+    #endif
 }
 
-/// A prominent tab supplies the system's detached trailing circle. Its selection
-/// is routed to a command, so presenting/dismissing the popover keeps the page.
+/// The prominent tab routes an action; the menu lives above the stable TabView.
 @available(iOS 27, *)
 private struct RiverProminentTabs: View {
     @Binding var selection: AppTab
@@ -153,6 +197,7 @@ private struct RiverProminentTabs: View {
     let onRecord: () -> Void
     let onStarted: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var recordButtonFrame = CGRect.zero
 
     private var navigationSelection: Binding<AppTab> {
         Binding(get: { selection }, set: { destination in
@@ -175,18 +220,11 @@ private struct RiverProminentTabs: View {
         TabView(selection: navigationSelection) {
             Tab("时间流", systemImage: "drop.fill", value: AppTab.timeline) {
                 TimelineHomeView(recordMenuPresented: isPresented)
-                    // iOS 27 上挂在 Tab 自身的 popover 无法呈现；改为锚定到
-                    // 时间流内容底部靠右（开始圆钮位置），弹出、形变、点击
-                    // 外部关闭仍全部由系统 popover 完成。
-                    .popover(isPresented: $isPresented,
-                        attachmentAnchor: .point(UnitPoint(x: 0.87, y: 0.985)),
-                        arrowEdge: .bottom) {
-                        TimerStartMenu(onClose: { isPresented = false },
-                            onStarted: onStarted, maximumHeight: 570)
-                            .frame(width: 320)
-                            .presentationCompactAdaptation(.popover)
+                    .background {
+                        RiverTabActionFrameReader { frame in
+                            if recordButtonFrame != frame { recordButtonFrame = frame }
+                        }
                     }
-                    .riverPageEnter()
             }
             Tab("目标", systemImage: "flag", value: AppTab.goals) {
                 GoalsView().riverPageEnter()
@@ -198,19 +236,27 @@ private struct RiverProminentTabs: View {
                 Tab(isRecording ? "结束并保存" : "开始记录",
                     systemImage: isRecording ? "stop.fill" : "play.fill",
                     value: AppTab.recordAction, role: .prominent) {
-                    EmptyView()
+                    Color.clear
                 }
+
             }
+        }
+        .accessibilityHidden(isPresented)
+        .overlay {
+            RiverRecordOverlay(isPresented: $isPresented, sourceFrame: recordButtonFrame,
+                onStarted: onStarted)
         }
         #if DEBUG
         .task {
             if ProcessInfo.processInfo.arguments.contains("--qa-record-action") {
-                try? await Task.sleep(for: .seconds(3))
-                navigationSelection.wrappedValue = .recordAction
-                try? await Task.sleep(for: .seconds(3))
-                isPresented = false
-                try? await Task.sleep(for: .seconds(1))
-                navigationSelection.wrappedValue = .recordAction
+                do {
+                    try await Task.sleep(for: .seconds(6))
+                    navigationSelection.wrappedValue = .recordAction
+                    try await Task.sleep(for: .seconds(4))
+                    isPresented = false
+                    try await Task.sleep(for: .seconds(4))
+                    navigationSelection.wrappedValue = .recordAction
+                } catch { }
             }
         }
         #endif
@@ -322,6 +368,9 @@ struct TimelineHomeView: View {
     @Query(sort: \ActivityCategory.sortOrder) private var categories: [ActivityCategory]
     @Query private var subcategories: [ActivitySubcategory]
     @Query private var goals: [Goal]
+    #if DEBUG
+    @State private var showingCategoriesForQA = false
+    #endif
     @State private var selectedDate = Date.now
     @State private var showingManual = false
     @State private var editingEntry: TimeEntry?
@@ -329,42 +378,53 @@ struct TimelineHomeView: View {
     @State private var visible = false
     @Environment(\.scenePhase) private var scenePhase
 
-    private var motion: CGFloat { reduceMotion ? 0 : min(max(scrollOffset / 310, 0), 1) }
+    private func collapseProgress(height: CGFloat) -> CGFloat {
+        let fraction = min(max(scrollOffset / (height * 0.88), 0), 1)
+        return fraction * fraction * (3 - 2 * fraction)
+    }
 
     private var selectedDay: DateInterval { TimeMath.day(selectedDate) }
     private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
+    /// 进行中的记录也要出现在列表里，否则开始计时后界面上什么都看不到。
+    /// 时长本身仍走统计口径，只有这里的可见性放宽。
     private var dayEntries: [TimeEntry] {
-        entries.filter { TimeMath.seconds($0, in: selectedDay) > 0 }.sorted { $0.startedAt > $1.startedAt }
+        entries.filter {
+            TimeMath.seconds($0, in: selectedDay) > 0 || TimeMath.runningSeconds($0, in: selectedDay) > 0
+        }
+        .sorted { $0.startedAt > $1.startedAt }
     }
     private var activeEntry: TimeEntry? { entries.first { $0.isActive } }
+    /// 只在正在计时的记录确实落在所选日期时才有值，切到历史日期不会误报。
+    private var runningEntry: TimeEntry? { dayEntries.first { $0.isActive } }
 
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
+                let heroHeight = min(360, max(270, geometry.size.height * 0.43))
+                let collapse = collapseProgress(height: heroHeight)
+                let pull = reduceMotion ? 0 : min(max(-scrollOffset, 0), 120)
                 ZStack(alignment: .top) {
                     AuroraBackground()
                     TimelineView(.periodic(from: .now, by: 30)) { clock in
                         RiverSceneView(progress: waterProgress(entries: entries, day: selectedDay, now: clock.date, isToday: isToday),
-                            scrollProgress: Double(motion), active: visible && scenePhase == .active && scrollOffset < 540 && !recordMenuPresented && !showingManual && editingEntry == nil,
+                            scrollProgress: reduceMotion ? 0 : Double(collapse), active: visible && scenePhase == .active && scrollOffset < heroHeight && !recordMenuPresented && !showingManual && editingEntry == nil,
                             reducedMotion: reduceMotion)
-                            .frame(height: 310)
-                            .scaleEffect(1 - motion * 0.38)
-                            .opacity(1 - motion * 0.55)
-                            .offset(y: 88 - motion * 118)
+                            .frame(height: heroHeight)
+                            .scaleEffect(reduceMotion ? 1 : 1 - collapse * 0.16 + pull / 2400, anchor: .top)
+                            .opacity(1 - Double(collapse))
+                            .offset(y: 65 - max(scrollOffset, 0) * (reduceMotion ? 1 : 0.42) + pull * 0.24)
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    ScrollView {
+                    ScrollViewReader { proxy in
+                        ScrollView {
                             VStack(spacing: 0) {
+                                Color.clear.frame(height: 0).id("riverTop")
                                 header.padding(.horizontal, 24).padding(.top, 16)
-                                Color.clear.frame(height: 276).accessibilityHidden(true)
+                                Color.clear.frame(height: heroHeight - 24).accessibilityHidden(true)
                                 recordPanel
-                                    .frame(minHeight: max(360, geometry.size.height - 170), alignment: .top)
+                                    .frame(minHeight: max(360, geometry.size.height - 40), alignment: .top)
                                     .padding(20)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 32, style: .continuous)
-                                            .fill(TimeRiverTheme.surface.opacity(0.96))
-                                            .shadow(color: .black.opacity(0.035), radius: 20, y: -6)
-                                    }
+                                    .background { RiverRecordPanelSurface() }
                                     .padding(.horizontal, 10)
                                     .id("records")
                             }
@@ -379,9 +439,34 @@ struct TimelineHomeView: View {
                         .coordinateSpace(name: "timelineScroll")
                         .modifier(RiverScrollObserver(offset: $scrollOffset))
                         .scrollIndicators(.hidden)
+                        #if DEBUG
+                        .task {
+                            guard ProcessInfo.processInfo.arguments.contains("--qa-previous-day") else { return }
+                            try? await Task.sleep(for: .seconds(6))
+                            moveDay(-1)
+                        }
+                        .task {
+                            guard ProcessInfo.processInfo.arguments.contains("--qa-river-scroll") else { return }
+                            do {
+                                try await Task.sleep(for: .seconds(4))
+                                withAnimation(.easeInOut(duration: 1.2)) { proxy.scrollTo("records", anchor: .top) }
+                                try await Task.sleep(for: .seconds(6))
+                                withAnimation(.easeInOut(duration: 1.2)) { proxy.scrollTo("riverTop", anchor: .top) }
+                            } catch { }
+                        }
+                        #endif
+                    }
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            #if DEBUG
+            .navigationDestination(isPresented: $showingCategoriesForQA) { CategoryManagerView() }
+            .task {
+                if previewMode && ProcessInfo.processInfo.arguments.contains("--qa-categories") {
+                    showingCategoriesForQA = true
+                }
+            }
+            #endif
             .onAppear {
                 visible = true
             }
@@ -420,6 +505,14 @@ struct TimelineHomeView: View {
                     Text(durationLabel(TimeMath.total(entries, in: selectedDay)))
                         .font(.system(.title2, design: .rounded, weight: .semibold))
                         .foregroundStyle(TimeRiverTheme.ink).contentTransition(.numericText())
+                    // 说明上面这个数字为什么不动：进行中的记录停止后才计入。
+                    if let runningEntry {
+                        HStack(spacing: 5) {
+                            Circle().fill(TimeRiverTheme.mint).frame(width: 5, height: 5).accessibilityHidden(true)
+                            Text("\(category(for: runningEntry, in: categories)?.title ?? runningEntry.title)正在计时，停止后计入统计")
+                                .font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                        }
+                    }
                 }
                 Spacer()
                 Button { showingManual = true } label: {
@@ -438,7 +531,7 @@ struct TimelineHomeView: View {
                             RecordRow(entry: entry, interval: selectedDay,
                                 category: category(for: entry, in: categories),
                                 subcategory: subcategories.first { $0.id == entry.subcategoryID },
-                                goal: goal(for: entry, in: goals))
+                                goal: goal(for: entry, in: goals), showsBackground: false)
                         }.buttonStyle(RiverPressStyle())
                         if entry.id != dayEntries.last?.id {
                             Divider().overlay(TimeRiverTheme.inset).padding(.leading, 66)
@@ -484,10 +577,10 @@ private struct RiverScrollObserver: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                max(0, geometry.contentOffset.y + geometry.contentInsets.top)
+                (min(700, max(-140, geometry.contentOffset.y + geometry.contentInsets.top)) * 2).rounded() / 2
             } action: { _, value in offset = value }
         } else {
-            content.onPreferenceChange(TimelineScrollOffsetKey.self) { offset = max(0, -$0) }
+            content.onPreferenceChange(TimelineScrollOffsetKey.self) { offset = (min(700, max(-140, -$0)) * 2).rounded() / 2 }
         }
     }
 }

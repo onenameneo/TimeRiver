@@ -44,9 +44,19 @@ enum TimePeriod: String, CaseIterable, Identifiable {
 }
 
 enum TimeMath {
+    /// 统计口径：只累计已结束的记录。进行中的记录停止后才计入。
     static func seconds(_ entry: TimeEntry, in interval: DateInterval) -> TimeInterval {
         guard let end = entry.endedAt else { return 0 }
         return max(0, min(end, interval.end).timeIntervalSince(max(entry.startedAt, interval.start)))
+    }
+
+    /// 展示口径：进行中的记录按「现在」裁切出的可见时长。
+    ///
+    /// 只用于把正在计时的记录显示在时间流里，不能用于任何汇总、
+    /// 占比或水量计算 —— 那些仍然走 `seconds`／`total`。
+    static func runningSeconds(_ entry: TimeEntry, in interval: DateInterval, now: Date = .now) -> TimeInterval {
+        guard entry.isActive else { return 0 }
+        return max(0, min(now, interval.end).timeIntervalSince(max(entry.startedAt, interval.start)))
     }
 
     static func total(_ entries: [TimeEntry], in interval: DateInterval) -> TimeInterval {

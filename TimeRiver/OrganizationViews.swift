@@ -3,30 +3,152 @@ import SwiftUI
 
 struct CategoryManagerView: View {
     @Query(sort: \ActivityCategory.sortOrder) private var categories: [ActivityCategory]
-    @Query private var children: [ActivitySubcategory]
+    @Query(sort: \ActivitySubcategory.title) private var children: [ActivitySubcategory]
     @State private var addingCategory = false
-    @State private var childParent: ActivityCategory?
 
     var body: some View {
+        let childrenByCategory = Dictionary(grouping: children, by: \.categoryID)
         List {
-            ForEach(categories, id: \.id) { category in
-                Section {
-                    ForEach(children.filter { $0.categoryID == category.id }.sorted { $0.title < $1.title }, id: \.id) { child in
-                        Text(child.title)
-                    }
-                    Button("添加子类", systemImage: "plus") { childParent = category }
-                } header: {
-                    Label(category.title, systemImage: category.symbol)
-                        .foregroundStyle(category.color.color)
+            Section {
+                ForEach(categories, id: \.id) { category in
+                    CategoryDisclosureRow(category: category,
+                        children: childrenByCategory[category.id, default: []])
                 }
+            } footer: {
+                Text("展开分类，查看或添加子类。")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(TimeRiverTheme.page)
+        .listStyle(.insetGrouped)
         .navigationTitle("分类")
-        .toolbar { Button("添加大类", systemImage: "plus") { addingCategory = true } }
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("添加分类", systemImage: "plus") { addingCategory = true }
+            }
+        }
         .sheet(isPresented: $addingCategory) { CategoryFormView() }
-        .sheet(item: $childParent) { SubcategoryFormView(category: $0) }
+        #if DEBUG
+        .task {
+            if previewMode && ProcessInfo.processInfo.arguments.contains("--qa-category-form") {
+                addingCategory = true
+            }
+        }
+        #endif
+    }
+}
+
+private struct CategoryDisclosureRow: View {
+    @Environment(\.locale) private var locale
+    let category: ActivityCategory
+    let children: [ActivitySubcategory]
+    @State private var isExpanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            ForEach(children, id: \.id) { child in
+                Text(child.title)
+                    .foregroundStyle(.secondary)
+            }
+            InlineSubcategoryField(categoryID: category.id, existingTitles: children.map(\.title))
+        } label: {
+            HStack(spacing: 12) {
+                CategoryIcon(symbol: category.symbol, color: category.color)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(category.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                    if !isExpanded && !children.isEmpty {
+                        Text(children.map(\.title).formatted(.list(type: .and).locale(locale)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .tint(.secondary)
+        #if DEBUG
+        .task {
+            if previewMode && category.legacyKey == ActivityKind.work.rawValue &&
+                ProcessInfo.processInfo.arguments.contains("--qa-category-expanded") {
+                isExpanded = true
+            }
+        }
+        #endif
+    }
+}
+
+private struct CategoryIcon: View {
+    let symbol: String
+    let color: ColorValue
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.title3)
+            .foregroundStyle(color.color)
+            .frame(width: 40, height: 40)
+            .background(color.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
+    }
+}
+
+/// 在原列表连续添加，不再为一个名称打开第二层表单。
+private struct InlineSubcategoryField: View {
+    @Environment(\.modelContext) private var modelContext
+    let categoryID: UUID
+    let existingTitles: [String]
+    @State private var title = ""
+    @State private var saveFailed = false
+    @FocusState private var isFocused: Bool
+
+    private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var duplicate: Bool {
+        existingTitles.contains { $0.localizedCaseInsensitiveCompare(trimmedTitle) == .orderedSame }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                TextField("添加子类", text: $title)
+                    .focused($isFocused)
+                    .submitLabel(.done)
+                    .onSubmit(addSubcategory)
+                Button("添加子类", systemImage: "plus.circle.fill", action: addSubcategory)
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(.borderless)
+                    .tint(TimeRiverTheme.mint)
+                    .disabled(trimmedTitle.isEmpty || duplicate)
+            }
+            if duplicate {
+                Text("这个子类已存在")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+        .alert("未能保存子类", isPresented: $saveFailed) {
+            Button("好", role: .cancel) { }
+        } message: {
+            Text("名称已保留，请稍后重试。")
+        }
+    }
+
+    private func addSubcategory() {
+        guard !trimmedTitle.isEmpty, !duplicate else { return }
+        let child = ActivitySubcategory(categoryID: categoryID, title: trimmedTitle)
+        modelContext.insert(child)
+        do {
+            try modelContext.save()
+            title = ""
+            isFocused = true
+        } catch {
+            modelContext.delete(child)
+            saveFailed = true
+        }
     }
 }
 
@@ -37,86 +159,125 @@ private struct CategoryFormView: View {
     @State private var title = ""
     @State private var color: ColorValue = .mint
     @State private var symbol = "circle.grid.2x2.fill"
-    private let symbols = [
+    @State private var saveFailed = false
+
+    private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var duplicate: Bool {
+        categories.contains { $0.title.localizedCaseInsensitiveCompare(trimmedTitle) == .orderedSame }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        CategoryIcon(symbol: symbol, color: color)
+                        TextField("分类名称", text: $title)
+                            .submitLabel(.done)
+                            .onSubmit(saveCategory)
+                    }
+                    if duplicate {
+                        Text("这个分类已存在").font(.caption).foregroundStyle(.red)
+                    }
+                }
+                CategorySymbolPicker(selection: $symbol, color: color)
+                CategoryColorPicker(selection: $color)
+            }
+            .navigationTitle("添加分类")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", systemImage: "checkmark", action: saveCategory)
+                        .disabled(trimmedTitle.isEmpty || duplicate)
+                }
+            }
+            .alert("未能保存分类", isPresented: $saveFailed) {
+                Button("好", role: .cancel) { }
+            } message: {
+                Text("已保留填写内容，请稍后重试。")
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func saveCategory() {
+        guard !trimmedTitle.isEmpty, !duplicate else { return }
+        let category = ActivityCategory(title: trimmedTitle, symbol: symbol, color: color,
+            sortOrder: (categories.map(\.sortOrder).max() ?? 0) + 1)
+        modelContext.insert(category)
+        do {
+            try modelContext.save()
+            dismiss()
+        } catch {
+            modelContext.delete(category)
+            saveFailed = true
+        }
+    }
+}
+
+private struct CategorySymbolPicker: View {
+    @Binding var selection: String
+    let color: ColorValue
+
+    private static let symbols: [(title: LocalizedStringKey, symbol: String)] = [
         ("通用", "circle.grid.2x2.fill"), ("工作", "briefcase"), ("学习", "book"),
         ("健康", "heart"), ("自然", "leaf"), ("创作", "paintbrush"),
         ("运动", "figure.walk"), ("音乐", "music.note")
     ]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                TextField("大类名称", text: $title)
-                Picker("图标", selection: $symbol) {
-                    ForEach(Array(symbols.enumerated()), id: \.offset) { _, item in
-                        Label(item.0, systemImage: item.1).tag(item.1)
+        Section("图标") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56))], spacing: 8) {
+                ForEach(Self.symbols, id: \.symbol) { item in
+                    Button { selection = item.symbol } label: {
+                        Image(systemName: item.symbol)
+                            .font(.title2)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(selection == item.symbol ? color.color : .secondary)
+                            .background(selection == item.symbol ? color.color.opacity(0.12) : .clear,
+                                in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(selection == item.symbol ? color.color : .clear, lineWidth: 2)
+                            }
                     }
-                }
-                Picker("颜色", selection: $color) {
-                    ForEach(ColorValue.allCases) { value in
-                        HStack { Circle().fill(value.color).frame(width: 12, height: 12); Text(value.label) }.tag(value)
-                    }
-                }
-                if categories.contains(where: { $0.title.localizedCaseInsensitiveCompare(title.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }) {
-                    Text("这个大类已存在").font(.footnote).foregroundStyle(.red)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(item.title))
+                    .accessibilityAddTraits(selection == item.symbol ? .isSelected : [])
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(TimeRiverTheme.page)
-            .navigationTitle("添加大类")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        modelContext.insert(ActivityCategory(title: title.trimmingCharacters(in: .whitespacesAndNewlines), symbol: symbol,
-                            color: color, sortOrder: (categories.map(\.sortOrder).max() ?? 0) + 1))
-                        try? modelContext.save()
-                        dismiss()
-                    }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                        categories.contains { $0.title.localizedCaseInsensitiveCompare(title.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame })
-                }
-            }
+            .padding(.vertical, 4)
         }
-        .presentationDetents([.medium])
     }
 }
 
-private struct SubcategoryFormView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @Query private var children: [ActivitySubcategory]
-    let category: ActivityCategory
-    @State private var title = ""
+private struct CategoryColorPicker: View {
+    @Binding var selection: ColorValue
 
     var body: some View {
-        NavigationStack {
-            Form {
-                TextField("子类名称", text: $title)
-                if duplicate { Text("这个子类已存在").font(.footnote).foregroundStyle(.red) }
-            }
-            .scrollContentBackground(.hidden)
-            .background(TimeRiverTheme.page)
-            .navigationTitle("\(category.title) · 添加子类")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        modelContext.insert(ActivitySubcategory(categoryID: category.id,
-                            title: title.trimmingCharacters(in: .whitespacesAndNewlines)))
-                        try? modelContext.save()
-                        dismiss()
+        Section("颜色") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {
+                ForEach(ColorValue.allCases) { color in
+                    Button { selection = color } label: {
+                        Circle()
+                            .fill(color.color)
+                            .frame(width: 28, height: 28)
+                            .padding(6)
+                            .overlay {
+                                Circle().strokeBorder(selection == color ? Color.primary : Color.clear, lineWidth: 2)
+                            }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || duplicate)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(color.label))
+                    .accessibilityAddTraits(selection == color ? .isSelected : [])
                 }
             }
         }
-        .presentationDetents([.medium])
-    }
-
-    private var duplicate: Bool {
-        children.contains { $0.categoryID == category.id &&
-            $0.title.localizedCaseInsensitiveCompare(title.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }
     }
 }
 

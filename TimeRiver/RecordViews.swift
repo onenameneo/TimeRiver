@@ -7,30 +7,65 @@ struct RecordRow: View {
     let category: ActivityCategory?
     let subcategory: ActivitySubcategory?
     let goal: Goal?
+    var showsBackground = true
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: category?.symbol ?? entry.kind.symbol)
-                .foregroundStyle(category?.color.color ?? entry.kind.color.color)
+                .foregroundStyle(tint)
                 .frame(width: 44, height: 44)
-                .background((category?.color.color ?? entry.kind.color.color).opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+                .overlay {
+                    if entry.isActive {
+                        RoundedRectangle(cornerRadius: 15).stroke(TimeRiverTheme.mint.opacity(0.55), lineWidth: 1.5)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Text(category?.title ?? entry.title).font(.subheadline.weight(.semibold))
                     if let subcategory { Text("· \(subcategory.title)").font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft) }
                 }
-                Text(timeText).font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                if entry.isActive {
+                    HStack(spacing: 5) {
+                        Circle().fill(TimeRiverTheme.mint).frame(width: 5, height: 5).accessibilityHidden(true)
+                        Text(runningText).font(.caption.weight(.medium)).foregroundStyle(TimeRiverTheme.mint)
+                    }
+                } else {
+                    Text(timeText).font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
+                }
                 if let goal { Text(goal.title).font(.caption2).foregroundStyle(goal.color.color) }
             }
             Spacer(minLength: 4)
-            Text(durationLabel(TimeMath.seconds(entry, in: interval)))
-                .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(TimeRiverTheme.ink)
+            durationText
             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(TimeRiverTheme.ink)
-        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .background(TimeRiverTheme.surface.opacity(showsBackground ? 1 : 0), in: RoundedRectangle(cornerRadius: 18))
+        .contentShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var tint: Color { category?.color.color ?? entry.kind.color.color }
+
+    /// 只有进行中的行挂时钟：已结束的行不参与每秒重绘。
+    @ViewBuilder private var durationText: some View {
+        if entry.isActive {
+            TimelineView(.periodic(from: .now, by: 1)) { clock in
+                let running = TimeMath.runningSeconds(entry, in: interval, now: clock.date)
+                Text(timerDuration(running))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(TimeRiverTheme.mint)
+                    .accessibilityLabel("已进行 \(durationLabel(running))")
+            }
+        } else {
+            Text(durationLabel(TimeMath.seconds(entry, in: interval)))
+                .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(TimeRiverTheme.ink)
+        }
+    }
+
+    private var runningText: String {
+        "正在计时 · \(entry.startedAt.formatted(date: .omitted, time: .shortened)) 开始"
     }
 
     private var timeText: String {
