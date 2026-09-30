@@ -419,6 +419,36 @@ private struct RiverRecordButtonStyle: ViewModifier {
     }
 }
 
+/// The regular-width recording action belongs with the records, not the page tools.
+private struct RiverPanelRecordControl: View {
+    let isRecording: Bool
+    @Binding var isPresented: Bool
+    let onRecord: () -> Void
+    let onStarted: () -> Void
+    let maximumMenuHeight: CGFloat
+
+    var body: some View {
+        Button(action: onRecord) {
+            Label(isRecording ? "结束并保存" : "开始记录",
+                systemImage: isRecording ? "stop.fill" : "play.fill")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .frame(minHeight: 44)
+                .foregroundStyle(TimeRiverTheme.onButton)
+                .background(TimeRiverTheme.button, in: Capsule())
+        }
+        .buttonStyle(RiverPressStyle())
+        .accessibilityIdentifier("panel-record-control")
+        .accessibilityHint(isRecording ? "保存当前正在计时的记录" : "展开活动分类菜单")
+        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+            TimerStartMenu(onClose: { isPresented = false }, onStarted: onStarted,
+                maximumHeight: maximumMenuHeight)
+                .frame(width: 320)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
 struct TimelineHomeView: View {
     @Binding var recordMenuPresented: Bool
     let isRecording: Bool
@@ -472,11 +502,7 @@ struct TimelineHomeView: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(spacing: expanded ? 20 : 0) {
-                                TimelineHeader(selectedDate: selectedDate,
-                                    showsRecordControl: sizeClass == .regular,
-                                    isRecording: isRecording, isPresented: $recordMenuPresented,
-                                    onRecord: onRecord, onStarted: onStarted,
-                                    maximumMenuHeight: min(570, max(260, geometry.size.height - 100)))
+                                TimelineHeader(selectedDate: selectedDate)
                                     .id("riverTop")
                                 RiverColumns(expanded: expanded, leadingFraction: 0.46, width: contentWidth) {
                                     TimelineView(.periodic(from: .now, by: 30)) { clock in
@@ -494,7 +520,10 @@ struct TimelineHomeView: View {
                                     TimelineRecordPanel(selectedDate: $selectedDate,
                                         entries: dayEntries, categories: categories, subcategories: subcategories,
                                         goals: goals, total: TimeMath.total(entries, in: selectedDay),
-                                        onManual: { showingManual = true }, onEdit: { editingEntry = $0 })
+                                        onManual: { showingManual = true }, onEdit: { editingEntry = $0 },
+                                        showsRecordControl: sizeClass == .regular, isRecording: isRecording,
+                                        isPresented: $recordMenuPresented, onRecord: onRecord, onStarted: onStarted,
+                                        maximumMenuHeight: min(570, max(260, geometry.size.height - 100)))
                                         .frame(minHeight: expanded ? 500 : max(360, geometry.size.height - 40), alignment: .top)
                                         .padding(20)
                                         .background { RiverRecordPanelSurface() }
@@ -559,12 +588,6 @@ struct TimelineHomeView: View {
 
 private struct TimelineHeader: View {
     let selectedDate: Date
-    let showsRecordControl: Bool
-    let isRecording: Bool
-    @Binding var isPresented: Bool
-    let onRecord: () -> Void
-    let onStarted: () -> Void
-    let maximumMenuHeight: CGFloat
     private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
 
     var body: some View {
@@ -577,10 +600,6 @@ private struct TimelineHeader: View {
                     .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
             }
             Spacer()
-            if showsRecordControl {
-                RiverRecordControl(isRecording: isRecording, isPresented: $isPresented,
-                    onRecord: onRecord, onStarted: onStarted, maximumMenuHeight: maximumMenuHeight)
-            }
             RiverAppearanceMenu()
             NavigationLink { CategoryManagerView() } label: {
                 Image(systemName: "square.grid.2x2")
@@ -601,6 +620,13 @@ private struct TimelineRecordPanel: View {
     let total: TimeInterval
     let onManual: () -> Void
     let onEdit: (TimeEntry) -> Void
+    let showsRecordControl: Bool
+    let isRecording: Bool
+    @Binding var isPresented: Bool
+    let onRecord: () -> Void
+    let onStarted: () -> Void
+    let maximumMenuHeight: CGFloat
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var selectedDay: DateInterval { TimeMath.day(selectedDate) }
     private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
     private var runningEntry: TimeEntry? { entries.first { $0.isActive } }
@@ -609,7 +635,10 @@ private struct TimelineRecordPanel: View {
         VStack(alignment: .leading, spacing: 18) {
             Capsule().fill(TimeRiverTheme.inkSoft.opacity(0.20))
                 .frame(width: 30, height: 4).frame(maxWidth: .infinity).accessibilityHidden(true)
-            HStack(alignment: .center) {
+            let headerLayout = showsRecordControl || dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+            headerLayout {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("已记录").font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
                     Text(durationLabel(total))
@@ -624,12 +653,21 @@ private struct TimelineRecordPanel: View {
                         }
                     }
                 }
-                Spacer()
-                Button { onManual() } label: {
-                    Label("补记", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(TimeRiverTheme.mintDeep)
-                        .padding(.horizontal, 16).frame(minHeight: 44)
-                        .background(TimeRiverTheme.accentSurface, in: Capsule())
-                }.buttonStyle(RiverPressStyle())
+                let actionLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                actionLayout {
+                    if showsRecordControl {
+                        RiverPanelRecordControl(isRecording: isRecording, isPresented: $isPresented,
+                            onRecord: onRecord, onStarted: onStarted, maximumMenuHeight: maximumMenuHeight)
+                    }
+                    Button { onManual() } label: {
+                        Label("补记", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(TimeRiverTheme.mintDeep)
+                            .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 44)
+                            .background(TimeRiverTheme.accentSurface, in: Capsule())
+                    }.buttonStyle(RiverPressStyle())
+                }
+                .frame(maxWidth: .infinity, alignment: showsRecordControl ? .leading : .trailing)
             }
             TimelineDaySelector(selectedDate: $selectedDate)
             if entries.isEmpty {
