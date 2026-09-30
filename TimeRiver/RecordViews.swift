@@ -169,7 +169,7 @@ struct TimerStartMenu: View {
             .disabled(selectedCategory == nil || entries.contains { $0.isActive })
             .buttonStyle(RiverPressStyle())
         }
-        .padding(20).frame(height: min(selectedCategory == nil ? 500 : 540, maximumHeight))
+        .padding(20).frame(maxHeight: min(selectedCategory == nil ? 500 : 540, maximumHeight), alignment: .top)
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: categoryID)
         .sensoryFeedback(.selection, trigger: categoryID)
 

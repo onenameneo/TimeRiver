@@ -36,10 +36,15 @@ struct RootView: View {
     @Query private var goals: [Goal]
     @Query private var entries: [TimeEntry]
     @State private var selection: AppTab = .timeline
+    #if DEBUG
+    @State private var previewWidth: CGFloat?
+    @State private var previewHeight: CGFloat?
+    #endif
     @State private var recordMenuPresented = false
     @State private var saved = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var activeEntry: TimeEntry? { entries.first { $0.isActive } }
 
@@ -79,11 +84,14 @@ struct RootView: View {
                     })
             } else {
                 TabView(selection: $selection) {
-                    TimelineHomeView(recordMenuPresented: recordMenuPresented).tabItem { Label("时间流", systemImage: "drop.fill") }.tag(AppTab.timeline)
+                    TimelineHomeView(recordMenuPresented: $recordMenuPresented,
+                        isRecording: activeEntry != nil, onRecord: performRecordAction,
+                        onStarted: { setRecordMenu(false); saved.toggle() }).tabItem { Label("时间流", systemImage: "drop.fill") }.tag(AppTab.timeline)
                     GoalsView().tabItem { Label("目标", systemImage: "flag") }.tag(AppTab.goals)
                     InsightsView().tabItem { Label("复盘", systemImage: "chart.pie") }.tag(AppTab.insights)
                 }
-                .modifier(RiverBottomAccessory(isEnabled: selection == .timeline,
+                .modifier(RiverAdaptiveTabs())
+                .modifier(RiverBottomAccessory(isEnabled: selection == .timeline && sizeClass != .regular,
                     accessory: RiverRecordAccessory(
                         activeEntry: activeEntry,
                         categoryTitle: activeEntry.flatMap { category(for: $0, in: categories)?.title },
@@ -95,6 +103,21 @@ struct RootView: View {
                         })))
             }
         }
+        #if DEBUG
+        .frame(maxWidth: previewWidth ?? .infinity, maxHeight: previewHeight ?? .infinity)
+        .frame(maxWidth: .infinity)
+        #endif
+        #if DEBUG
+        .task {
+            guard previewMode, ProcessInfo.processInfo.arguments.contains("--qa-layout-resize") else { return }
+            do {
+                for width: CGFloat? in [nil, 390, 740, 660, nil] {
+                    previewWidth = width
+                    try await Task.sleep(for: .seconds(4))
+                }
+            } catch { }
+        }
+        #endif
         .sensoryFeedback(.success, trigger: saved)
         .sensoryFeedback(.selection, trigger: recordMenuPresented)
         .sensoryFeedback(.selection, trigger: selection)
@@ -113,6 +136,17 @@ struct RootView: View {
             prepareData()
             syncLiveActivity()
             #if DEBUG
+            let arguments = ProcessInfo.processInfo.arguments
+            if previewMode, let index = arguments.firstIndex(of: "--qa-window-width"),
+               arguments.indices.contains(index + 1), let width = Double(arguments[index + 1]),
+               width.isFinite, width >= 320 {
+                previewWidth = CGFloat(width)
+            }
+            if previewMode, let index = arguments.firstIndex(of: "--qa-window-height"),
+               arguments.indices.contains(index + 1), let height = Double(arguments[index + 1]),
+               height.isFinite, height >= 320 {
+                previewHeight = CGFloat(height)
+            }
             if ProcessInfo.processInfo.arguments.contains("--qa-reflection") {
                 selection = .insights
             }
@@ -216,6 +250,7 @@ private struct RiverProminentTabs: View {
     let onStarted: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var recordButtonFrame = CGRect.zero
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var navigationSelection: Binding<AppTab> {
         Binding(get: { selection }, set: { destination in
@@ -237,7 +272,8 @@ private struct RiverProminentTabs: View {
     var body: some View {
         TabView(selection: navigationSelection) {
             Tab("时间流", systemImage: "drop.fill", value: AppTab.timeline) {
-                TimelineHomeView(recordMenuPresented: isPresented)
+                TimelineHomeView(recordMenuPresented: $isPresented, isRecording: isRecording,
+                    onRecord: onRecord, onStarted: onStarted)
                     .background {
                         RiverTabActionFrameReader { frame in
                             if recordButtonFrame != frame { recordButtonFrame = frame }
@@ -250,7 +286,7 @@ private struct RiverProminentTabs: View {
             Tab("复盘", systemImage: "chart.pie", value: AppTab.insights) {
                 InsightsView().riverPageEnter()
             }
-            if selection == .timeline {
+            if selection == .timeline && sizeClass != .regular {
                 Tab(isRecording ? "结束并保存" : "开始记录",
                     systemImage: isRecording ? "stop.fill" : "play.fill",
                     value: AppTab.recordAction, role: .prominent) {
@@ -259,9 +295,12 @@ private struct RiverProminentTabs: View {
 
             }
         }
-        .accessibilityHidden(isPresented)
+        .modifier(RiverAdaptiveTabs())
+        .onChange(of: sizeClass) { _, _ in isPresented = false }
+        .accessibilityHidden(isPresented && sizeClass != .regular)
         .overlay {
-            RiverRecordOverlay(isPresented: $isPresented, sourceFrame: recordButtonFrame,
+            RiverRecordOverlay(isPresented: Binding(get: { isPresented && sizeClass != .regular },
+                set: { isPresented = $0 }), sourceFrame: recordButtonFrame,
                 onStarted: onStarted)
         }
         #if DEBUG
@@ -341,6 +380,8 @@ private struct RiverRecordControl: View {
     @Binding var isPresented: Bool
     let onRecord: () -> Void
     let onStarted: () -> Void
+    var maximumMenuHeight: CGFloat = 570
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         Button(action: onRecord) {
@@ -357,7 +398,7 @@ private struct RiverRecordControl: View {
         // the glass surface, morph, dismissal and accessibility focus handling.
         .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
             TimerStartMenu(onClose: { isPresented = false }, onStarted: onStarted,
-                maximumHeight: 570)
+                maximumHeight: verticalSizeClass == .compact ? min(320, maximumMenuHeight) : maximumMenuHeight)
                 .frame(width: 320)
                 .presentationCompactAdaptation(.popover)
         }
@@ -379,8 +420,12 @@ private struct RiverRecordButtonStyle: ViewModifier {
 }
 
 struct TimelineHomeView: View {
-    var recordMenuPresented = false
-    @Environment(\.modelContext) private var modelContext
+    @Binding var recordMenuPresented: Bool
+    let isRecording: Bool
+    let onRecord: () -> Void
+    let onStarted: () -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \TimeEntry.startedAt, order: .reverse) private var entries: [TimeEntry]
     @Query(sort: \ActivityCategory.sortOrder) private var categories: [ActivityCategory]
@@ -412,47 +457,60 @@ struct TimelineHomeView: View {
         .sorted { $0.startedAt > $1.startedAt }
     }
     private var activeEntry: TimeEntry? { entries.first { $0.isActive } }
-    /// 只在正在计时的记录确实落在所选日期时才有值，切到历史日期不会误报。
-    private var runningEntry: TimeEntry? { dayEntries.first { $0.isActive } }
 
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
-                let heroHeight = min(360, max(270, geometry.size.height * 0.43))
-                let collapse = collapseProgress(height: heroHeight)
-                let pull = reduceMotion ? 0 : min(max(-scrollOffset, 0), 120)
+                let contentWidth = min(RiverLayout.maximumWidth, max(0, geometry.size.width - 40))
+                let expanded = RiverLayout.usesColumns(width: geometry.size.width, dynamicType: dynamicTypeSize)
+                let heroHeight = expanded ? min(560, contentWidth * 0.46 * 0.9)
+                    : min(360, max(200, geometry.size.height * 0.43))
+                let collapse = expanded ? 0 : collapseProgress(height: heroHeight)
+                let pull = reduceMotion || expanded ? 0 : min(max(-scrollOffset, 0), 120)
                 ZStack(alignment: .top) {
                     AuroraBackground()
-                    TimelineView(.periodic(from: .now, by: 30)) { clock in
-                        RiverSceneView(progress: waterProgress(entries: entries, day: selectedDay, now: clock.date, isToday: isToday),
-                            scrollProgress: reduceMotion ? 0 : Double(collapse), active: visible && scenePhase == .active && scrollOffset < heroHeight && !recordMenuPresented && !showingManual && editingEntry == nil,
-                            reducedMotion: reduceMotion)
-                            .frame(height: heroHeight)
-                            .scaleEffect(reduceMotion ? 1 : 1 - collapse * 0.16 + pull / 2400, anchor: .top)
-                            .opacity(1 - Double(collapse))
-                            .offset(y: 65 - max(scrollOffset, 0) * (reduceMotion ? 1 : 0.42) + pull * 0.24)
-                            .allowsHitTesting(false).accessibilityHidden(true)
-                    }
                     ScrollViewReader { proxy in
                         ScrollView {
-                            VStack(spacing: 0) {
-                                Color.clear.frame(height: 0).id("riverTop")
-                                header.padding(.horizontal, 24).padding(.top, 16)
-                                Color.clear.frame(height: heroHeight - 24).accessibilityHidden(true)
-                                recordPanel
-                                    .frame(minHeight: max(360, geometry.size.height - 40), alignment: .top)
-                                    .padding(20)
-                                    .background { RiverRecordPanelSurface() }
-                                    .padding(.horizontal, 10)
-                                    .id("records")
+                            VStack(spacing: expanded ? 20 : 0) {
+                                TimelineHeader(selectedDate: selectedDate,
+                                    showsRecordControl: sizeClass == .regular,
+                                    isRecording: isRecording, isPresented: $recordMenuPresented,
+                                    onRecord: onRecord, onStarted: onStarted,
+                                    maximumMenuHeight: min(570, max(260, geometry.size.height - 100)))
+                                    .id("riverTop")
+                                RiverColumns(expanded: expanded, leadingFraction: 0.46, width: contentWidth) {
+                                    TimelineView(.periodic(from: .now, by: 30)) { clock in
+                                        RiverSceneView(progress: waterProgress(entries: entries, day: selectedDay, now: clock.date, isToday: isToday),
+                                            scrollProgress: reduceMotion ? 0 : Double(collapse),
+                                            active: visible && scenePhase == .active && (expanded || scrollOffset < heroHeight) && !recordMenuPresented && !showingManual && editingEntry == nil,
+                                            reducedMotion: reduceMotion)
+                                            .frame(height: expanded ? heroHeight : max(160, heroHeight - 24))
+                                            .scaleEffect(reduceMotion ? 1 : 1 - collapse * 0.16 + pull / 2400, anchor: .top)
+                                            .opacity(1 - Double(collapse))
+                                            .offset(y: expanded ? 0 : max(scrollOffset, 0) * (reduceMotion ? 0 : 0.58) + pull * 0.24)
+                                            .allowsHitTesting(false).accessibilityHidden(true)
+                                    }
+                                } trailing: {
+                                    TimelineRecordPanel(selectedDate: $selectedDate,
+                                        entries: dayEntries, categories: categories, subcategories: subcategories,
+                                        goals: goals, total: TimeMath.total(entries, in: selectedDay),
+                                        onManual: { showingManual = true }, onEdit: { editingEntry = $0 })
+                                        .frame(minHeight: expanded ? 500 : max(360, geometry.size.height - 40), alignment: .top)
+                                        .padding(20)
+                                        .background { RiverRecordPanelSurface() }
+                                        .id("records")
+                                }
                             }
+                            .frame(maxWidth: RiverLayout.maximumWidth)
+                            .padding(.horizontal, 20).padding(.top, 16)
+                            .frame(maxWidth: .infinity)
                             .background {
                                 GeometryReader { proxy in
                                     Color.clear.preference(key: TimelineScrollOffsetKey.self,
                                         value: proxy.frame(in: .named("timelineScroll")).minY)
                                 }
                             }
-                            .padding(.bottom, activeEntry == nil ? 100 : 144)
+                            .padding(.bottom, expanded ? 40 : activeEntry == nil ? 100 : 144)
                         }
                         .coordinateSpace(name: "timelineScroll")
                         .modifier(RiverScrollObserver(offset: $scrollOffset))
@@ -494,7 +552,22 @@ struct TimelineHomeView: View {
         }
     }
 
-    private var header: some View {
+    private func moveDay(_ direction: Int) {
+        selectedDate = TimePeriod.day.moved(selectedDate, by: direction)
+    }
+}
+
+private struct TimelineHeader: View {
+    let selectedDate: Date
+    let showsRecordControl: Bool
+    let isRecording: Bool
+    @Binding var isPresented: Bool
+    let onRecord: () -> Void
+    let onStarted: () -> Void
+    let maximumMenuHeight: CGFloat
+    private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
+
+    var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(isToday ? "今天" : selectedDate.formatted(.dateTime.month().day()))
@@ -504,6 +577,10 @@ struct TimelineHomeView: View {
                     .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
             }
             Spacer()
+            if showsRecordControl {
+                RiverRecordControl(isRecording: isRecording, isPresented: $isPresented,
+                    onRecord: onRecord, onStarted: onStarted, maximumMenuHeight: maximumMenuHeight)
+            }
             RiverAppearanceMenu()
             NavigationLink { CategoryManagerView() } label: {
                 Image(systemName: "square.grid.2x2")
@@ -513,15 +590,29 @@ struct TimelineHomeView: View {
             }.accessibilityLabel("管理分类")
         }
     }
+}
 
-    private var recordPanel: some View {
+private struct TimelineRecordPanel: View {
+    @Binding var selectedDate: Date
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let subcategories: [ActivitySubcategory]
+    let goals: [Goal]
+    let total: TimeInterval
+    let onManual: () -> Void
+    let onEdit: (TimeEntry) -> Void
+    private var selectedDay: DateInterval { TimeMath.day(selectedDate) }
+    private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
+    private var runningEntry: TimeEntry? { entries.first { $0.isActive } }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Capsule().fill(TimeRiverTheme.inkSoft.opacity(0.20))
                 .frame(width: 30, height: 4).frame(maxWidth: .infinity).accessibilityHidden(true)
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("已记录").font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
-                    Text(durationLabel(TimeMath.total(entries, in: selectedDay)))
+                    Text(durationLabel(total))
                         .font(.system(.title2, design: .rounded, weight: .semibold))
                         .foregroundStyle(TimeRiverTheme.ink).contentTransition(.numericText())
                     // 说明上面这个数字为什么不动：进行中的记录停止后才计入。
@@ -534,25 +625,25 @@ struct TimelineHomeView: View {
                     }
                 }
                 Spacer()
-                Button { showingManual = true } label: {
+                Button { onManual() } label: {
                     Label("补记", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(TimeRiverTheme.mintDeep)
                         .padding(.horizontal, 16).frame(minHeight: 44)
                         .background(TimeRiverTheme.accentSurface, in: Capsule())
                 }.buttonStyle(RiverPressStyle())
             }
-            daySelector
-            if dayEntries.isEmpty {
+            TimelineDaySelector(selectedDate: $selectedDate)
+            if entries.isEmpty {
                 RiverEmptyState(symbol: "leaf", title: "留下一点时间", subtitle: isToday ? "开始记录，或补记已经做过的事" : "这一天还没有记录，可以补记")
             } else {
                 LazyVStack(spacing: 2) {
-                    ForEach(dayEntries, id: \.id) { entry in
-                        Button { editingEntry = entry } label: {
+                    ForEach(entries, id: \.id) { entry in
+                        Button { onEdit(entry) } label: {
                             RecordRow(entry: entry, interval: selectedDay,
                                 category: category(for: entry, in: categories),
                                 subcategory: subcategories.first { $0.id == entry.subcategoryID },
                                 goal: goal(for: entry, in: goals), showsBackground: false)
                         }.buttonStyle(RiverPressStyle())
-                        if entry.id != dayEntries.last?.id {
+                        if entry.id != entries.last?.id {
                             Divider().overlay(TimeRiverTheme.inset).padding(.leading, 66)
                         }
                     }
@@ -561,7 +652,12 @@ struct TimelineHomeView: View {
         }
     }
 
-    private var daySelector: some View {
+}
+
+private struct TimelineDaySelector: View {
+    @Binding var selectedDate: Date
+    private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
+    var body: some View {
         HStack(spacing: 0) {
             Button { moveDay(-1) } label: {
                 Image(systemName: "chevron.left").frame(width: 44, height: 44)

@@ -305,3 +305,50 @@ struct RiverAppearanceMenu: View {
         .accessibilityValue(appearance.title)
     }
 }
+
+/// Window width, including a sidebar's consumed space, determines the content layout.
+/// AnyLayout keeps child state and the RealityKit scene alive when the window changes.
+struct RiverColumns<Leading: View, Trailing: View>: View {
+    let expanded: Bool
+    var leadingFraction: CGFloat = 0.48
+    let width: CGFloat
+    @ViewBuilder var leading: () -> Leading
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        let gap: CGFloat = expanded ? 24 : 20
+        let layout = expanded
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: gap))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: gap))
+        layout {
+            leading().frame(width: expanded ? max(0, width - gap) * leadingFraction : nil)
+            trailing().frame(width: expanded ? max(0, width - gap) * (1 - leadingFraction) : nil)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+enum RiverLayout {
+    static let maximumWidth: CGFloat = 1200
+    static func usesColumns(width: CGFloat, dynamicType: DynamicTypeSize) -> Bool {
+        width >= 700 && !dynamicType.isAccessibilitySize
+    }
+}
+
+extension View {
+    /// Keep detail text and record rows readable without changing their navigation container.
+    func riverReadableWidth(_ maximum: CGFloat = 780) -> some View {
+        frame(maxWidth: maximum)
+            .frame(maxWidth: .infinity, alignment: .top)
+    }
+}
+
+struct RiverAdaptiveTabs: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.tabViewStyle(.sidebarAdaptable)
+        } else {
+            content
+        }
+    }
+}

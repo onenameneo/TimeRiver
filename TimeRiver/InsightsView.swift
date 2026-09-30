@@ -7,29 +7,35 @@ struct InsightsView: View {
     @Query(sort: \Goal.createdAt) private var goals: [Goal]
     @State private var period: TimePeriod = .day
     @State private var anchor = Date.now
-
-    private var interval: DateInterval { period.interval(containing: anchor) }
+    @State private var contentWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
+                let width = min(RiverLayout.maximumWidth, max(0, contentWidth - 40))
+                let expanded = RiverLayout.usesColumns(width: contentWidth, dynamicType: dynamicTypeSize)
                 VStack(alignment: .leading, spacing: 20) {
                     Text("复盘")
                         .font(.system(.largeTitle, design: .rounded, weight: .bold))
                         .foregroundStyle(TimeRiverTheme.ink)
                     ReflectionPeriodPicker(period: $period, anchor: $anchor)
-                    ReflectionDistribution(entries: entries, categories: categories,
-                        period: period, anchor: anchor)
-                    ReflectionNoteEditor(periodKey: period.reflectionKey(for: anchor))
-                        .id(period.reflectionKey(for: anchor))
-                    if period != .day || !goals.isEmpty {
-                        ReflectionMoreStatistics(entries: entries, categories: categories,
-                            goals: goals, period: period, interval: interval, anchor: anchor)
+                        .frame(maxWidth: expanded ? 420 : .infinity)
+                    RiverColumns(expanded: expanded, leadingFraction: 0.52, width: width) {
+                        ReflectionDistribution(entries: entries, categories: categories,
+                            period: period, anchor: anchor)
+                    } trailing: {
+                        ReflectionCompanionSections(entries: entries, categories: categories,
+                            goals: goals, period: period, anchor: anchor)
                     }
                 }
+                .frame(maxWidth: RiverLayout.maximumWidth, alignment: .leading)
                 .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 40)
+                .frame(maxWidth: .infinity, alignment: .top)
+
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background { AuroraBackground() }
@@ -50,6 +56,26 @@ struct InsightsView: View {
             }
             }
         }
+    }
+}
+
+private struct ReflectionCompanionSections: View {
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let goals: [Goal]
+    let period: TimePeriod
+    let anchor: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ReflectionNoteEditor(periodKey: period.reflectionKey(for: anchor))
+                .id(period.reflectionKey(for: anchor))
+            if period != .day || !goals.isEmpty {
+                ReflectionMoreStatistics(entries: entries, categories: categories,
+                    goals: goals, period: period, interval: period.interval(containing: anchor), anchor: anchor)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -288,6 +314,21 @@ private struct ReflectionNoteEditor: View {
         .padding(20)
         .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 24))
         .onAppear { if !loaded { load() } }
+        #if DEBUG
+        .task {
+            guard previewMode, ProcessInfo.processInfo.arguments.contains("--qa-layout-resize") else { return }
+            if !loaded { load() }
+            text = "窗口缩放后，仍保留这段复盘笔记。"
+            save()
+            do {
+                try await Task.sleep(for: .seconds(21))
+                let savedText = try ReflectionNote.find(key: periodKey, in: context)?.text
+                let preserved = text == "窗口缩放后，仍保留这段复盘笔记。" && savedText == text
+                try "noteStatePreserved=\(preserved)".write(
+                    toFile: NSTemporaryDirectory() + "river-note-layout.txt", atomically: true, encoding: .utf8)
+            } catch { }
+        }
+        #endif
     }
 
     private func load() {
@@ -499,7 +540,7 @@ struct CategoryDetailView: View {
                     .buttonStyle(RiverPressStyle())
                 }
             }
-            .padding(20)
+            .padding(20).riverReadableWidth()
         }
         .background(TimeRiverTheme.page)
         .navigationTitle(category.title)
@@ -551,7 +592,7 @@ struct PeriodRecordListView: View {
                     .buttonStyle(RiverPressStyle())
                 }
             }
-            .padding(20)
+            .padding(20).riverReadableWidth()
         }
         .background(TimeRiverTheme.page)
         .navigationTitle(title)

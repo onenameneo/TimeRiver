@@ -299,47 +299,34 @@ struct GoalsView: View {
     @Query private var entries: [TimeEntry]
     @State private var addingGoal = false
     @State private var navigationPath: [GoalRoute] = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var activeGoals: [Goal] { goals.filter { $0.completedAt == nil } }
     private var completedGoals: [Goal] { goals.filter { $0.completedAt != nil } }
 
     var body: some View {
         NavigationStack(path: $navigationPath) {
-            List {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
                     if activeGoals.isEmpty {
-                        if goals.isEmpty {
-                            VStack(spacing: 12) {
-                                ContentUnavailableView("一件在意的事", systemImage: "flag",
-                                    description: Text("关联记录，慢慢看见投入的时间"))
-                                Button("添加第一个目标") { addingGoal = true }
-                                    .buttonStyle(.borderedProminent)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear)
-                        } else {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("暂时没有待完成的目标", systemImage: "flag")
-                                    .font(.headline)
-                                Text("已完成的目标和投入记录仍可查看")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                Button("添加目标") { addingGoal = true }
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.top, 4)
-                            }
-                            .padding(.vertical, 8)
-                        }
+                        ContentUnavailableView(goals.isEmpty ? "一件在意的事" : "暂时没有待完成的目标", systemImage: "flag",
+                            description: Text(goals.isEmpty ? "关联记录，慢慢看见投入的时间" : "已完成的目标和投入记录仍可查看"))
+                        Button(goals.isEmpty ? "添加第一个目标" : "添加目标") { addingGoal = true }
+                            .buttonStyle(.borderedProminent)
                     } else {
-                        ForEach(activeGoals, id: \.id) { goal in
-                            NavigationLink(value: GoalRoute(id: goal.id)) {
-                                GoalListRow(goal: goal, seconds: goalDuration(goal, entries: entries))
+                        LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize ? [GridItem(.flexible())]
+                            : [GridItem(.adaptive(minimum: 280), spacing: 20)], spacing: 20) {
+                            ForEach(activeGoals, id: \.id) { goal in
+                                NavigationLink(value: GoalRoute(id: goal.id)) {
+                                    GoalListRow(goal: goal, seconds: goalDuration(goal, entries: entries))
+                                        .padding(20).frame(maxWidth: .infinity, minHeight: 112)
+                                        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+                                }
+                                .buttonStyle(RiverPressStyle())
                             }
                         }
                     }
-                }
-                if !completedGoals.isEmpty {
-                    Section {
+                    if !completedGoals.isEmpty {
                         NavigationLink {
                             CompletedGoalsView()
                         } label: {
@@ -347,13 +334,17 @@ struct GoalsView: View {
                                 Label("已完成目标", systemImage: "checkmark.circle")
                                 Spacer()
                                 Text(completedGoals.count, format: .number)
-                                    .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").font(.caption)
                             }
+                            .foregroundStyle(TimeRiverTheme.inkSoft)
+                            .padding(20)
+                            .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 20))
                         }
+                        .buttonStyle(RiverPressStyle())
                     }
                 }
+                .padding(20).riverReadableWidth(RiverLayout.maximumWidth)
             }
-            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background { AuroraBackground() }
             .navigationTitle("目标")
@@ -484,6 +475,8 @@ struct GoalDetailView: View {
     @Query private var subcategories: [ActivitySubcategory]
     @State private var editingGoal = false
     @State private var showingSaveError = false
+    @State private var contentWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var allMatches: [TimeEntry] {
         entries.filter { $0.endedAt != nil && belongsToGoal($0, goal: goal) }
@@ -505,7 +498,8 @@ struct GoalDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            RiverColumns(expanded: RiverLayout.usesColumns(width: contentWidth, dynamicType: dynamicTypeSize),
+                leadingFraction: 0.42, width: min(RiverLayout.maximumWidth, max(0, contentWidth - 40))) {
                 GoalSummarySection(
                     goal: goal,
                     hasInterval: interval != nil,
@@ -515,18 +509,15 @@ struct GoalDetailView: View {
                     hasActiveEntry: entries.contains { $0.isActive && belongsToGoal($0, goal: goal) },
                     onStatusTap: toggleCompletion
                 )
-                if matching.isEmpty {
-                    GoalEmptyRecordsSection(hasInterval: interval != nil)
-                } else {
-                    GoalActivityBreakdownSection(
-                        entries: matching, categories: categories, interval: interval)
-                    GoalRelatedRecordsSection(
-                        entries: matching, categories: categories,
-                        subcategories: subcategories, goal: goal, interval: interval)
-                }
+            } trailing: {
+                GoalDetailRecordsSection(entries: matching, categories: categories,
+                    subcategories: subcategories, goal: goal, interval: interval)
             }
-            .padding(20)
+            .frame(maxWidth: RiverLayout.maximumWidth)
+            .padding(20).frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+
         .background(TimeRiverTheme.page)
         .navigationTitle("目标详情")
         .navigationBarTitleDisplayMode(.inline)
@@ -556,7 +547,29 @@ struct GoalDetailView: View {
     }
 }
 
+private struct GoalDetailRecordsSection: View {
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let subcategories: [ActivitySubcategory]
+    let goal: Goal
+    let interval: DateInterval?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if entries.isEmpty {
+                GoalEmptyRecordsSection(hasInterval: interval != nil)
+            } else {
+                GoalActivityBreakdownSection(entries: entries, categories: categories, interval: interval)
+                GoalRelatedRecordsSection(entries: entries, categories: categories,
+                    subcategories: subcategories, goal: goal, interval: interval)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct GoalSummarySection: View {
+    @State private var availableWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let goal: Goal
     let hasInterval: Bool
@@ -603,19 +616,13 @@ private struct GoalSummarySection: View {
                     .fill(TimeRiverTheme.ink.opacity(0.08))
                     .frame(height: 1)
                     .accessibilityHidden(true)
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 16) {
-                        GoalMetric(label: hasInterval ? "本期投入" : "累计投入",
-                            value: durationLabel(periodSeconds), isPrimary: true)
-                        GoalMetric(label: "关联记录", value: "\(recordCount) 条", isPrimary: false)
-                    }
-                } else {
-                    HStack(alignment: .bottom, spacing: 20) {
-                        GoalMetric(label: hasInterval ? "本期投入" : "累计投入",
-                            value: durationLabel(periodSeconds), isPrimary: true)
-                        Spacer(minLength: 0)
-                        GoalMetric(label: "关联记录", value: "\(recordCount) 条", isPrimary: false)
-                    }
+                let metricsLayout = dynamicTypeSize.isAccessibilitySize || availableWidth < 360
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+                    : AnyLayout(HStackLayout(alignment: .bottom, spacing: 20))
+                metricsLayout {
+                    GoalMetric(label: hasInterval ? "本期投入" : "累计投入",
+                        value: durationLabel(periodSeconds), isPrimary: true)
+                    GoalMetric(label: "关联记录", value: "\(recordCount) 条", isPrimary: false)
                 }
                 if hasInterval {
                     Text("累计投入 \(durationLabel(allSeconds))")
@@ -654,6 +661,7 @@ private struct GoalSummarySection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
     }
 }
 

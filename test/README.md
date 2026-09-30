@@ -96,3 +96,21 @@ Debug 构建支持以下启动参数，可在 Xcode Scheme → Run → Arguments
 - 输入中文、多行笔记，立刻切换日期/周期/页签再回来；文字仍在原周期。清空后重启仍为空。实际持久重启验收使用专用测试安装，预览数据库按设计在退出后清空。
 - 点击分类 → 子类 → 编辑记录，返回后环形图更新；展开更多统计检查周月趋势和目标明细。
 - 检查浅色、深色、大字号、VoiceOver；键盘出现时可滚动，完成按钮收起键盘。
+
+
+## iPad 与展开窗口
+
+安装 Debug 构建到已启动的 iPad 模拟器：
+
+```sh
+python3 test/adaptive-layout-check.py --device <iPad-UUID>
+python3 test/native-scene-check.py --device <iPhone-UUID>
+```
+
+前者使用独立内存预览数据库，自动在完整窗口 → 390pt → 740pt → 660pt → 完整窗口间切换，验证 RealityKit 创建次数保持为 1，并检查复盘编辑器的状态与保存文字都保持。后者检查记录菜单／页签切换后的暂停与恢复、减少动态效果；多个模拟器同时启动时应明确指定 UUID。
+
+- `--preview-data --qa-window-width 740`：约束内容宽度，验证小型展开窗口的双栏；换成 `660`／`390` 验证单列及紧凑内容。此参数不会模拟特定折叠机型或改变系统尺寸类别。
+- `--preview-data --qa-window-width 820 --qa-window-height 620`：验证宽而短的内容窗口、滚动空间与菜单高度；这是测试内容窗口尺寸，不等同于设备旋转。
+- `--preview-data --qa-layout-resize --preview-diagnostics`：反复调整同一视图宽度，检查场景复用；叠加 `--qa-reflection` 检查笔记状态。测试笔记只写入内存预览数据库。
+- 在 iPad 检查系统顶栏与侧栏、记录入口的原生 popover、开始／结束后状态；辅助功能字号应回到单列。
+- 人工检查真实窗口缩放、侧栏开关、横竖屏、键盘弹出和 VoiceOver。当前 Xcode 无 iPhone Duo 模拟器，特定折叠姿态／铰链／尺寸类别转换需对应设备补验。
