@@ -9,13 +9,14 @@ struct InsightsView: View {
     @State private var anchor = Date.now
     @State private var contentWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
                 let width = min(RiverLayout.maximumWidth, max(0, contentWidth - 40))
-                let expanded = RiverLayout.usesColumns(width: contentWidth, dynamicType: dynamicTypeSize)
+                let expanded = RiverLayout.usesColumns(sizeClass: sizeClass, dynamicType: dynamicTypeSize)
                 VStack(alignment: .leading, spacing: 20) {
                     Text("复盘")
                         .font(.system(.largeTitle, design: .rounded, weight: .bold))

@@ -146,119 +146,6 @@ func timerDuration(_ seconds: TimeInterval) -> String {
 }
 
 
-/// Read the public source-item geometry, without relying on tab-bar subviews or screen ratios.
-@available(iOS 27, *)
-struct RiverTabActionFrameReader: UIViewControllerRepresentable {
-    let onChange: (CGRect) -> Void
-
-    func makeUIViewController(context: Context) -> FrameReaderController {
-        FrameReaderController(onChange: onChange)
-    }
-
-    func updateUIViewController(_ controller: FrameReaderController, context: Context) {
-        controller.onChange = onChange
-        controller.scheduleRead()
-    }
-
-    final class FrameReaderController: UIViewController {
-        var onChange: (CGRect) -> Void
-        private var readScheduled = false
-        init(onChange: @escaping (CGRect) -> Void) {
-            self.onChange = onChange
-            super.init(nibName: nil, bundle: nil)
-        }
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-        override func loadView() {
-            view = UIView()
-            view.isUserInteractionEnabled = false
-            view.backgroundColor = .clear
-        }
-        override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); scheduleRead() }
-        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); scheduleRead() }
-        func scheduleRead() {
-            guard !readScheduled else { return }
-            readScheduled = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.readScheduled = false
-                guard let window = self.view.window,
-                      let tab = self.tabBarController?.tabs.first(where: {
-                          $0.title == "开始记录" || $0.title == "结束并保存"
-                      }) else { return }
-                guard let frame = tab.frame(in: window), frame.width > 0, frame.height > 0 else { return }
-                self.onChange(frame)
-            }
-        }
-    }
-}
-
-/// A non-presenting overlay preserves the underlying page and RealityKit scene lifetimes.
-@available(iOS 27, *)
-struct RiverRecordOverlay: View {
-    @Binding var isPresented: Bool
-    let sourceFrame: CGRect
-    let onStarted: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var panelHeight: CGFloat = 500
-    @AccessibilityFocusState private var menuFocused: Bool
-
-    var body: some View {
-        GeometryReader { geometry in
-            let global = geometry.frame(in: .global)
-            let source = sourceFrame.offsetBy(dx: -global.minX, dy: -global.minY)
-            let width = min(340, max(0, geometry.size.width - 24))
-            let availableHeight = max(180, min(570, source.minY - 24))
-            let height = min(panelHeight, availableHeight)
-            let left = max(12, min(source.maxX - width, geometry.size.width - width - 12))
-            let top = max(12, source.minY - height - 12)
-            let target = CGRect(x: left, y: top, width: width, height: height)
-            ZStack(alignment: .topLeading) {
-                if isPresented {
-                    TimeRiverTheme.scrim
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
-                        .onTapGesture { isPresented = false }
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                    TimerStartMenu(onClose: { isPresented = false }, onStarted: onStarted,
-                        maximumHeight: availableHeight)
-                        .frame(width: width)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
-                        .background { RiverRecordPanelSurface() }
-                        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-                        .accessibilityAddTraits(.isModal)
-                        .accessibilityFocused($menuFocused)
-                        .accessibilityAction(.escape) { isPresented = false }
-                        .transition(reduceMotion ? .opacity : .modifier(
-                            active: RiverMenuOriginTransform(scaleX: source.width / width,
-                                scaleY: source.height / height,
-                                offset: CGSize(width: source.midX - target.midX, height: source.midY - target.midY), opacity: 0),
-                            identity: RiverMenuOriginTransform(scaleX: 1, scaleY: 1, offset: .zero, opacity: 1)))
-                        .position(x: target.midX, y: target.midY)
-                }
-            }
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: isPresented ? 0.44 : 0.38, dampingFraction: 0.72), value: isPresented)
-            .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86), value: panelHeight)
-            .onChange(of: isPresented) { _, expanded in menuFocused = expanded }
-        }
-        .allowsHitTesting(isPresented)
-    }
-}
-
-private struct RiverMenuOriginTransform: ViewModifier {
-    let scaleX: CGFloat
-    let scaleY: CGFloat
-    let offset: CGSize
-    let opacity: Double
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(x: scaleX, y: scaleY)
-            .offset(offset)
-            .opacity(opacity)
-    }
-}
-
 /// 仅保存外观偏好；nil 让系统自动管理日夜切换。
 enum RiverAppearance: String, CaseIterable, Identifiable {
     case system, light, dark
@@ -296,17 +183,15 @@ struct RiverAppearanceMenu: View {
                 }
             }
         } label: {
-            Image(systemName: "circle.lefthalf.filled")
-                .font(.system(size: 18, weight: .medium))
-                .frame(width: 46, height: 46)
-                .background(TimeRiverTheme.surface.opacity(0.8), in: Circle())
+            Label("外观", systemImage: "circle.lefthalf.filled")
+                .labelStyle(.iconOnly)
         }
         .accessibilityLabel("外观")
         .accessibilityValue(appearance.title)
     }
 }
 
-/// Window width, including a sidebar's consumed space, determines the content layout.
+/// Size classes determine the layout; each column uses its local available width.
 /// AnyLayout keeps child state and the RealityKit scene alive when the window changes.
 struct RiverColumns<Leading: View, Trailing: View>: View {
     let expanded: Bool
@@ -330,8 +215,8 @@ struct RiverColumns<Leading: View, Trailing: View>: View {
 
 enum RiverLayout {
     static let maximumWidth: CGFloat = 1200
-    static func usesColumns(width: CGFloat, dynamicType: DynamicTypeSize) -> Bool {
-        width >= 700 && !dynamicType.isAccessibilitySize
+    static func usesColumns(sizeClass: UserInterfaceSizeClass?, dynamicType: DynamicTypeSize) -> Bool {
+        sizeClass == .regular && !dynamicType.isAccessibilitySize
     }
 }
 
@@ -352,3 +237,49 @@ struct RiverAdaptiveTabs: ViewModifier {
         }
     }
 }
+
+#if DEBUG
+/// Exercise native bars and content with the same preview size class and safe-area insets.
+struct RiverPreviewTraits: UIViewControllerRepresentable {
+    let sizeClass: UserInterfaceSizeClass?
+    let insets: UIEdgeInsets
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.sizeClass = sizeClass
+        controller.insets = insets
+        DispatchQueue.main.async { [weak controller] in controller?.applyTraits() }
+    }
+
+    final class Controller: UIViewController {
+        var sizeClass: UserInterfaceSizeClass?
+        var insets: UIEdgeInsets = .zero
+        private var appliedSizeClass: UIUserInterfaceSizeClass?
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+        }
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            applyTraits()
+        }
+        func applyTraits() {
+            guard let root = view.window?.rootViewController else { return }
+            if root.additionalSafeAreaInsets != insets { root.additionalSafeAreaInsets = insets }
+            if let sizeClass {
+                let native: UIUserInterfaceSizeClass = sizeClass == .compact ? .compact : .regular
+                if appliedSizeClass != native {
+                    root.traitOverrides.horizontalSizeClass = native
+                    appliedSizeClass = native
+                    root.updateTraitsIfNeeded()
+                }
+            } else if appliedSizeClass != nil {
+                root.traitOverrides.remove(UITraitHorizontalSizeClass.self)
+                appliedSizeClass = nil
+            }
+        }
+    }
+}
+#endif

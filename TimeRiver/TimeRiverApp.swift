@@ -1,6 +1,7 @@
 import AppIntents
 import SwiftData
 import SwiftUI
+import UIKit
 
 @main
 struct TimeRiverApp: App {
@@ -39,8 +40,12 @@ struct RootView: View {
     #if DEBUG
     @State private var previewWidth: CGFloat?
     @State private var previewHeight: CGFloat?
+    @State private var previewSizeClass: UserInterfaceSizeClass?
+    @State private var previewLeadingInset: CGFloat = 0
+    @State private var previewTrailingInset: CGFloat = 0
     #endif
     @State private var recordMenuPresented = false
+    @State private var recordDraft = TimerStartDraft()
     @State private var saved = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -106,14 +111,46 @@ struct RootView: View {
         #if DEBUG
         .frame(maxWidth: previewWidth ?? .infinity, maxHeight: previewHeight ?? .infinity)
         .frame(maxWidth: .infinity)
+        .environment(\.horizontalSizeClass, previewSizeClass ?? sizeClass)
+        .background {
+            if previewMode {
+                RiverPreviewTraits(sizeClass: previewSizeClass,
+                    insets: UIEdgeInsets(top: 0, left: previewLeadingInset, bottom: 0, right: previewTrailingInset))
+            }
+        }
         #endif
         #if DEBUG
         .task {
             guard previewMode, ProcessInfo.processInfo.arguments.contains("--qa-layout-resize") else { return }
             do {
-                for width: CGFloat? in [nil, 390, 740, 660, nil] {
+                let checkDraft = ProcessInfo.processInfo.arguments.contains("--qa-record-draft-resize")
+                try await Task.sleep(for: .seconds(2))
+                let categoryID = defaultCategories[1].id
+                let children = try modelContext.fetch(FetchDescriptor<ActivitySubcategory>())
+                let childID = children.first { $0.categoryID == categoryID }?.id
+                let goalID = goals.first?.id
+                if checkDraft {
+                    recordDraft.categoryID = categoryID
+                    recordDraft.subcategoryID = childID
+                    recordDraft.goalID = goalID
+                }
+                let sizes: [(CGFloat?, UserInterfaceSizeClass)] = [
+                    (nil, .regular), (390, .compact), (740, .regular), (660, .compact), (nil, .regular)
+                ]
+                for (width, sizeClass) in sizes {
                     previewWidth = width
-                    try await Task.sleep(for: .seconds(4))
+                    previewSizeClass = sizeClass
+                    try await Task.sleep(for: .seconds(2))
+                    if checkDraft { recordMenuPresented = true }
+                    try await Task.sleep(for: .seconds(2))
+                }
+                if checkDraft {
+                    recordMenuPresented = false
+                    let preserved = recordDraft.categoryID == categoryID
+                        && childID != nil && recordDraft.subcategoryID == childID
+                        && goalID != nil && recordDraft.goalID == goalID
+                    let path = FileManager.default.temporaryDirectory.appendingPathComponent("river-record-draft-layout.txt")
+                    try "draftStatePreserved=\(preserved)".write(to: path, atomically: true, encoding: .utf8)
                 }
             } catch { }
         }
@@ -129,6 +166,7 @@ struct RootView: View {
             if phase == .active { syncLiveActivity() }
         }
         .tint(TimeRiverTheme.mint)
+        .environment(recordDraft)
         .preferredColorScheme(appearance.colorScheme)
         .environment(\.locale, Locale(identifier: "zh_CN"))
         .background { AuroraBackground() }
@@ -137,6 +175,17 @@ struct RootView: View {
             syncLiveActivity()
             #if DEBUG
             let arguments = ProcessInfo.processInfo.arguments
+            if previewMode {
+                if let index = arguments.firstIndex(of: "--qa-size-class"), arguments.indices.contains(index + 1) {
+                    previewSizeClass = arguments[index + 1] == "compact" ? .compact : .regular
+                }
+                for (flag, edge) in [("--qa-safe-area-leading", Edge.leading), ("--qa-safe-area-trailing", Edge.trailing)] {
+                    if let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1),
+                       let inset = Double(arguments[index + 1]), inset.isFinite, (0...200).contains(inset) {
+                        if edge == .leading { previewLeadingInset = inset } else { previewTrailingInset = inset }
+                    }
+                }
+            }
             if previewMode, let index = arguments.firstIndex(of: "--qa-window-width"),
                arguments.indices.contains(index + 1), let width = Double(arguments[index + 1]),
                width.isFinite, width >= 320 {
@@ -240,7 +289,7 @@ struct RootView: View {
     #endif
 }
 
-/// The prominent tab routes an action; the menu lives above the stable TabView.
+/// Native tabs and presentation adapt without reading a bar's screen position.
 @available(iOS 27, *)
 private struct RiverProminentTabs: View {
     @Binding var selection: AppTab
@@ -249,7 +298,8 @@ private struct RiverProminentTabs: View {
     let onRecord: () -> Void
     let onStarted: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var recordButtonFrame = CGRect.zero
+    @State private var menuHeight: CGFloat = 570
+    @State private var menuWidth: CGFloat = 340
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var navigationSelection: Binding<AppTab> {
@@ -274,11 +324,6 @@ private struct RiverProminentTabs: View {
             Tab("时间流", systemImage: "drop.fill", value: AppTab.timeline) {
                 TimelineHomeView(recordMenuPresented: $isPresented, isRecording: isRecording,
                     onRecord: onRecord, onStarted: onStarted)
-                    .background {
-                        RiverTabActionFrameReader { frame in
-                            if recordButtonFrame != frame { recordButtonFrame = frame }
-                        }
-                    }
             }
             Tab("目标", systemImage: "flag", value: AppTab.goals) {
                 GoalsView().riverPageEnter()
@@ -292,16 +337,21 @@ private struct RiverProminentTabs: View {
                     value: AppTab.recordAction, role: .prominent) {
                     Color.clear
                 }
-
             }
         }
         .modifier(RiverAdaptiveTabs())
         .onChange(of: sizeClass) { _, _ in isPresented = false }
-        .accessibilityHidden(isPresented && sizeClass != .regular)
-        .overlay {
-            RiverRecordOverlay(isPresented: Binding(get: { isPresented && sizeClass != .regular },
-                set: { isPresented = $0 }), sourceFrame: recordButtonFrame,
-                onStarted: onStarted)
+        .sheet(isPresented: Binding(get: { isPresented && sizeClass != .regular },
+            set: { isPresented = $0 })) {
+            TimerStartMenu(onClose: { isPresented = false }, onStarted: onStarted,
+                maximumHeight: menuHeight)
+                .frame(width: menuWidth)
+                .presentationDetents([.height(menuHeight)])
+                .presentationDragIndicator(.visible)
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            menuHeight = min(570, max(180, size.height - 32))
+            menuWidth = min(340, max(0, size.width - 24))
         }
         #if DEBUG
         .task {
@@ -492,7 +542,7 @@ struct TimelineHomeView: View {
         NavigationStack {
             GeometryReader { geometry in
                 let contentWidth = min(RiverLayout.maximumWidth, max(0, geometry.size.width - 40))
-                let expanded = RiverLayout.usesColumns(width: geometry.size.width, dynamicType: dynamicTypeSize)
+                let expanded = RiverLayout.usesColumns(sizeClass: sizeClass, dynamicType: dynamicTypeSize)
                 let heroHeight = expanded ? min(560, contentWidth * 0.46 * 0.9)
                     : min(360, max(200, geometry.size.height * 0.43))
                 let collapse = expanded ? 0 : collapseProgress(height: heroHeight)
@@ -502,7 +552,7 @@ struct TimelineHomeView: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(spacing: expanded ? 20 : 0) {
-                                TimelineHeader(selectedDate: selectedDate)
+                                TimelineDateHeader(selectedDate: selectedDate)
                                     .id("riverTop")
                                 RiverColumns(expanded: expanded, leadingFraction: 0.46, width: contentWidth) {
                                     TimelineView(.periodic(from: .now, by: 30)) { clock in
@@ -563,7 +613,18 @@ struct TimelineHomeView: View {
                     }
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle(isToday ? "今天" : selectedDate.formatted(.dateTime.month().day()))
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    RiverAppearanceMenu()
+                    NavigationLink { CategoryManagerView() } label: {
+                        Label("管理分类", systemImage: "square.grid.2x2")
+                            .labelStyle(.iconOnly)
+                    }
+                }
+            }
             #if DEBUG
             .navigationDestination(isPresented: $showingCategoriesForQA) { CategoryManagerView() }
             .task {
@@ -586,28 +647,13 @@ struct TimelineHomeView: View {
     }
 }
 
-private struct TimelineHeader: View {
+private struct TimelineDateHeader: View {
     let selectedDate: Date
-    private var isToday: Bool { Calendar.current.isDateInToday(selectedDate) }
 
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(isToday ? "今天" : selectedDate.formatted(.dateTime.month().day()))
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .foregroundStyle(TimeRiverTheme.ink)
-                Text(selectedDate.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
-                    .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
-            }
-            Spacer()
-            RiverAppearanceMenu()
-            NavigationLink { CategoryManagerView() } label: {
-                Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 18, weight: .medium))
-                    .frame(width: 46, height: 46)
-                    .background(TimeRiverTheme.surface.opacity(0.8), in: Circle())
-            }.accessibilityLabel("管理分类")
-        }
+        Text(selectedDate.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
+            .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -644,6 +690,7 @@ private struct TimelineRecordPanel: View {
                     Text(durationLabel(total))
                         .font(.system(.title2, design: .rounded, weight: .semibold))
                         .foregroundStyle(TimeRiverTheme.ink).contentTransition(.numericText())
+                        .lineLimit(1).minimumScaleFactor(0.75)
                     // 说明上面这个数字为什么不动：进行中的记录停止后才计入。
                     if let runningEntry {
                         HStack(spacing: 5) {

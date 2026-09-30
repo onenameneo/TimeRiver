@@ -467,6 +467,7 @@ private struct GoalListRow: View {
 }
 
 struct GoalDetailView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.modelContext) private var modelContext
     let goal: Goal
     var interval: DateInterval? = nil
@@ -498,7 +499,7 @@ struct GoalDetailView: View {
 
     var body: some View {
         ScrollView {
-            RiverColumns(expanded: RiverLayout.usesColumns(width: contentWidth, dynamicType: dynamicTypeSize),
+            RiverColumns(expanded: RiverLayout.usesColumns(sizeClass: sizeClass, dynamicType: dynamicTypeSize),
                 leadingFraction: 0.42, width: min(RiverLayout.maximumWidth, max(0, contentWidth - 40))) {
                 GoalSummarySection(
                     goal: goal,

@@ -77,6 +77,21 @@ struct RecordRow: View {
     }
 }
 
+/// A menu can move between the tab action and the record panel when a display changes.
+/// Keep its unsubmitted choices in the root, rather than in either presentation.
+@MainActor @Observable
+final class TimerStartDraft {
+    var categoryID: UUID?
+    var subcategoryID: UUID?
+    var goalID: UUID?
+
+    func reset() {
+        categoryID = nil
+        subcategoryID = nil
+        goalID = nil
+    }
+}
+
 struct TimerStartMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onClose: () -> Void
@@ -87,18 +102,17 @@ struct TimerStartMenu: View {
     @Query private var subcategories: [ActivitySubcategory]
     @Query(sort: \Goal.createdAt) private var goals: [Goal]
     @Query private var entries: [TimeEntry]
-    @State private var categoryID: UUID?
-    @State private var subcategoryID: UUID?
-    @State private var goalID: UUID?
+    @Environment(TimerStartDraft.self) private var draft
 
-    private var selectedCategory: ActivityCategory? { categories.first { $0.id == categoryID } }
+    private var selectedCategory: ActivityCategory? { categories.first { $0.id == draft.categoryID } }
 
     var body: some View {
+        @Bindable var draft = draft
         VStack(spacing: 16) {
             HStack {
                 Text("开始记录").font(.headline).foregroundStyle(TimeRiverTheme.ink)
                 Spacer()
-                Button(action: onClose) {
+                Button { draft.reset(); onClose() } label: {
                     Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(TimeRiverTheme.inkSoft)
                         .frame(width: 44, height: 44).contentShape(Circle())
@@ -108,10 +122,10 @@ struct TimerStartMenu: View {
                 VStack(spacing: 16) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
                         ForEach(categories, id: \.id) { category in
-                            let selected = categoryID == category.id
+                            let selected = draft.categoryID == category.id
                             Button {
-                                categoryID = category.id
-                                subcategoryID = nil
+                                draft.categoryID = category.id
+                                draft.subcategoryID = nil
                             } label: {
                                 VStack(spacing: 8) {
                                     Image(systemName: category.symbol).font(.system(size: 23))
@@ -131,12 +145,12 @@ struct TimerStartMenu: View {
                             }.buttonStyle(RiverPressStyle()).accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
-                    if let categoryID {
+                    if let categoryID = draft.categoryID {
                         VStack(spacing: 0) {
                             HStack {
                                 Text("细分活动")
                                 Spacer()
-                                Picker("细分活动", selection: $subcategoryID) {
+                                Picker("细分活动", selection: $draft.subcategoryID) {
                                     Text("不细分").tag(UUID?.none)
                                     ForEach(subcategories.filter { $0.categoryID == categoryID }, id: \.id) { child in
                                         Text(child.title).tag(Optional(child.id))
@@ -148,7 +162,7 @@ struct TimerStartMenu: View {
                                 HStack {
                                     Text("关联目标")
                                     Spacer()
-                                    Picker("关联目标", selection: $goalID) {
+                                    Picker("关联目标", selection: $draft.goalID) {
                                         Text("不关联").tag(UUID?.none)
                                         ForEach(goals.filter { $0.completedAt == nil }, id: \.id) { goal in
                                             Text(goal.title).tag(Optional(goal.id))
@@ -170,21 +184,22 @@ struct TimerStartMenu: View {
             .buttonStyle(RiverPressStyle())
         }
         .padding(20).frame(maxHeight: min(selectedCategory == nil ? 500 : 540, maximumHeight), alignment: .top)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: categoryID)
-        .sensoryFeedback(.selection, trigger: categoryID)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: draft.categoryID)
+        .sensoryFeedback(.selection, trigger: draft.categoryID)
 
     }
 
     private func start() {
         guard let category = selectedCategory, !entries.contains(where: { $0.isActive }) else { return }
         let legacy = ActivityKind(rawValue: category.legacyKey ?? "") ?? .life
-        let selectedGoal = goals.first { $0.id == goalID && $0.completedAt == nil }
+        let selectedGoal = goals.first { $0.id == draft.goalID && $0.completedAt == nil }
         let entry = TimeEntry(title: category.title, kind: legacy,
-            categoryID: category.id, subcategoryID: subcategoryID, goalID: selectedGoal?.id)
+            categoryID: category.id, subcategoryID: draft.subcategoryID, goalID: selectedGoal?.id)
         entry.kindRawValue = category.legacyKey ?? "custom"
         entry.goalTitle = selectedGoal?.title
         modelContext.insert(entry)
         try? modelContext.save()
+        draft.reset()
         onStarted()
     }
 }
