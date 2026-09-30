@@ -120,6 +120,7 @@ final class Goal {
     var colorRawValue: String
     var dailyTargetMinutes: Int
     var createdAt: Date
+    var completedAt: Date?
 
     init(title: String, subtitle: String, color: ColorValue, dailyTargetMinutes: Int = 120) {
         self.id = UUID()
@@ -128,6 +129,7 @@ final class Goal {
         self.colorRawValue = color.rawValue
         self.dailyTargetMinutes = dailyTargetMinutes
         self.createdAt = .now
+        self.completedAt = nil
     }
 
     var color: ColorValue { ColorValue(rawValue: colorRawValue) ?? .purple }

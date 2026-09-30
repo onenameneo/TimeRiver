@@ -143,14 +143,16 @@ struct TimerStartMenu: View {
                                     }
                                 }.labelsHidden()
                             }.frame(minHeight: 44)
-                            if !goals.isEmpty {
+                            if goals.contains(where: { $0.completedAt == nil }) {
                                 Divider()
                                 HStack {
                                     Text("关联目标")
                                     Spacer()
                                     Picker("关联目标", selection: $goalID) {
                                         Text("不关联").tag(UUID?.none)
-                                        ForEach(goals, id: \.id) { goal in Text(goal.title).tag(Optional(goal.id)) }
+                                        ForEach(goals.filter { $0.completedAt == nil }, id: \.id) { goal in
+                                            Text(goal.title).tag(Optional(goal.id))
+                                        }
                                     }.labelsHidden()
                                 }.frame(minHeight: 44)
                             }
@@ -176,10 +178,11 @@ struct TimerStartMenu: View {
     private func start() {
         guard let category = selectedCategory, !entries.contains(where: { $0.isActive }) else { return }
         let legacy = ActivityKind(rawValue: category.legacyKey ?? "") ?? .life
+        let selectedGoal = goals.first { $0.id == goalID && $0.completedAt == nil }
         let entry = TimeEntry(title: category.title, kind: legacy,
-            categoryID: category.id, subcategoryID: subcategoryID, goalID: goalID)
+            categoryID: category.id, subcategoryID: subcategoryID, goalID: selectedGoal?.id)
         entry.kindRawValue = category.legacyKey ?? "custom"
-        entry.goalTitle = goals.first { $0.id == goalID }?.title
+        entry.goalTitle = selectedGoal?.title
         modelContext.insert(entry)
         try? modelContext.save()
         onStarted()
@@ -260,7 +263,16 @@ struct EntryFormView: View {
                     Section("目标（可选）") {
                         Picker("关联目标", selection: $goalID) {
                             Text("不关联").tag(UUID?.none)
-                            ForEach(goals, id: \.id) { goal in Text(goal.title).tag(Optional(goal.id)) }
+                            Section("可关联目标") {
+                                ForEach(goals.filter { $0.completedAt == nil }, id: \.id) { goal in
+                                    Text(goal.title).tag(Optional(goal.id))
+                                }
+                            }
+                            Section("已完成目标") {
+                                ForEach(goals.filter { $0.completedAt != nil }, id: \.id) { goal in
+                                    Text(goal.title).tag(Optional(goal.id))
+                                }
+                            }
                         }
                     }
                 }

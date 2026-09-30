@@ -106,13 +106,13 @@ struct InsightsView: View {
     private var goalBreakdown: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("目标投入").font(.headline).foregroundStyle(TimeRiverTheme.ink)
-            ForEach(goals, id: \.id) { goal in
+            ForEach(goals.filter { goalSeconds(for: $0) > 0 }, id: \.id) { goal in
                 NavigationLink {
                     GoalDetailView(goal: goal, interval: interval)
                 } label: {
-                    StatRow(title: goal.title, symbol: "flag", color: goal.color.color,
-                        seconds: entries.filter { TimeRiver.goal(for: $0, in: goals)?.id == goal.id }
-                            .reduce(0) { $0 + TimeMath.seconds($1, in: interval) },
+                    StatRow(title: goal.completedAt == nil ? goal.title : "\(goal.title) · 已完成",
+                        symbol: "flag", color: goal.color.color,
+                        seconds: goalSeconds(for: goal),
                         denominator: period.denominator(for: anchor), periodName: period == .day ? "全天" : "周期")
                 }
                 .buttonStyle(RiverPressStyle())
@@ -127,6 +127,11 @@ struct InsightsView: View {
             }
             .buttonStyle(RiverPressStyle())
         }
+    }
+
+    private func goalSeconds(for goal: Goal) -> TimeInterval {
+        entries.filter { TimeRiver.goal(for: $0, in: goals)?.id == goal.id }
+            .reduce(0) { $0 + TimeMath.seconds($1, in: interval) }
     }
 
     private var trend: some View {

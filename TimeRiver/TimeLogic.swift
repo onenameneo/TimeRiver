@@ -93,7 +93,7 @@ func category(for entry: TimeEntry, in categories: [ActivityCategory]) -> Activi
 }
 
 func goal(for entry: TimeEntry, in goals: [Goal]) -> Goal? {
-    if let id = entry.goalID, let goal = goals.first(where: { $0.id == id }) { return goal }
+    if let id = entry.goalID { return goals.first { $0.id == id } }
     return goals.first { $0.title == entry.goalTitle }
 }
 

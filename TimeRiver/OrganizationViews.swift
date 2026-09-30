@@ -281,151 +281,494 @@ private struct CategoryColorPicker: View {
     }
 }
 
+private func belongsToGoal(_ entry: TimeEntry, goal: Goal) -> Bool {
+    entry.goalID == goal.id || (entry.goalID == nil && entry.goalTitle == goal.title)
+}
+
+private func goalDuration(_ goal: Goal, entries: [TimeEntry]) -> TimeInterval {
+    entries.filter { $0.endedAt != nil && belongsToGoal($0, goal: goal) }
+        .reduce(0) { $0 + $1.duration(at: $1.endedAt ?? .now) }
+}
+
+private struct GoalRoute: Hashable {
+    let id: UUID
+}
+
 struct GoalsView: View {
-    @Query(sort: \Goal.createdAt) private var goals: [Goal]
+    @Query(sort: \Goal.createdAt, order: .reverse) private var goals: [Goal]
     @Query private var entries: [TimeEntry]
     @State private var addingGoal = false
-    @State private var editingGoal: Goal?
+    @State private var navigationPath: [GoalRoute] = []
+
+    private var activeGoals: [Goal] { goals.filter { $0.completedAt == nil } }
+    private var completedGoals: [Goal] { goals.filter { $0.completedAt != nil } }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("目标").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(TimeRiverTheme.ink)
-                            Text("让时间，流向在意的事").font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
-                        }
-                        Spacer()
-                        Button { addingGoal = true } label: {
-                            Image(systemName: "plus").font(.title3).frame(width: 46, height: 46)
-                                .background(TimeRiverTheme.surface, in: Circle())
-                        }.accessibilityLabel("添加目标")
-                    }.padding(.bottom, 16)
-                    if goals.isEmpty {
-                        RiverEmptyState(symbol: "flag", title: "一件在意的事", subtitle: "关联记录，慢慢看见投入的时间")
-                        Button { addingGoal = true } label: {
-                            Text("添加第一个目标").font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity).frame(height: 50)
-                                .background(TimeRiverTheme.inset, in: Capsule())
-                        }.buttonStyle(RiverPressStyle())
-                    }
-                    ForEach(goals, id: \.id) { goal in
-                        NavigationLink {
-                            GoalDetailView(goal: goal)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "flag.fill").font(.system(size: 20))
-                                    .foregroundStyle(goal.color.color).frame(width: 48, height: 48)
-                                    .background(goal.color.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(goal.title).font(.headline).foregroundStyle(TimeRiverTheme.ink)
-                                    if !goal.subtitle.isEmpty {
-                                        Text(goal.subtitle).font(.caption).foregroundStyle(TimeRiverTheme.inkSoft)
-                                    }
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 5) {
-                                    Text(durationLabel(totalSeconds(for: goal))).font(.subheadline.weight(.semibold)).foregroundStyle(TimeRiverTheme.ink)
-                                    Text("累计投入").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
-                                }
-                                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(TimeRiverTheme.inkSoft)
+        NavigationStack(path: $navigationPath) {
+            List {
+                Section {
+                    if activeGoals.isEmpty {
+                        if goals.isEmpty {
+                            VStack(spacing: 12) {
+                                ContentUnavailableView("一件在意的事", systemImage: "flag",
+                                    description: Text("关联记录，慢慢看见投入的时间"))
+                                Button("添加第一个目标") { addingGoal = true }
+                                    .buttonStyle(.borderedProminent)
                             }
-                            .padding(18)
-                            .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
+                        } else {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("暂时没有待完成的目标", systemImage: "flag")
+                                    .font(.headline)
+                                Text("已完成的目标和投入记录仍可查看")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Button("添加目标") { addingGoal = true }
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.top, 4)
+                            }
+                            .padding(.vertical, 8)
                         }
-                        .buttonStyle(RiverPressStyle())
+                    } else {
+                        ForEach(activeGoals, id: \.id) { goal in
+                            NavigationLink(value: GoalRoute(id: goal.id)) {
+                                GoalListRow(goal: goal, seconds: goalDuration(goal, entries: entries))
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 110)
+                if !completedGoals.isEmpty {
+                    Section {
+                        NavigationLink {
+                            CompletedGoalsView()
+                        } label: {
+                            HStack {
+                                Label("已完成目标", systemImage: "checkmark.circle")
+                                Spacer()
+                                Text(completedGoals.count, format: .number)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
             }
-            .scrollIndicators(.hidden)
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
             .background { AuroraBackground() }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("目标")
+            .navigationBarTitleDisplayMode(.large)
+            .navigationDestination(for: GoalRoute.self) { route in
+                if let goal = goals.first(where: { $0.id == route.id }) {
+                    GoalDetailView(goal: goal)
+                }
+            }
+            .toolbar(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("添加目标", systemImage: "plus") { addingGoal = true }
+                }
+            }
             .sheet(isPresented: $addingGoal) { GoalFormView() }
+            #if DEBUG
+            .task(id: goals.count) {
+                guard previewMode,
+                      ProcessInfo.processInfo.arguments.contains("--qa-goal-detail"),
+                      navigationPath.isEmpty else { return }
+                let completed = ProcessInfo.processInfo.arguments.contains("--qa-completed-detail")
+                if let goal = goals.first(where: { ($0.completedAt != nil) == completed }) {
+                    navigationPath.append(GoalRoute(id: goal.id))
+                }
+            }
+            #endif
         }
     }
+}
 
-    private func totalSeconds(for goal: Goal) -> TimeInterval {
-        entries.filter { $0.endedAt != nil &&
-            ($0.goalID == goal.id || ($0.goalID == nil && $0.goalTitle == goal.title)) }
-            .reduce(0) { $0 + $1.duration(at: $1.endedAt ?? .now) }
+private struct CompletedGoalsView: View {
+    @Query(sort: \Goal.createdAt, order: .reverse) private var goals: [Goal]
+    @Query private var entries: [TimeEntry]
+
+    private var completedGoals: [Goal] {
+        goals.filter { $0.completedAt != nil }
+            .sorted {
+                if $0.completedAt == $1.completedAt { return $0.createdAt > $1.createdAt }
+                return ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
+            }
+    }
+
+    var body: some View {
+        List {
+            if completedGoals.isEmpty {
+                ContentUnavailableView("还没有已完成目标", systemImage: "checkmark.circle")
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(completedGoals, id: \.id) { goal in
+                NavigationLink(value: GoalRoute(id: goal.id)) {
+                    GoalListRow(goal: goal, seconds: goalDuration(goal, entries: entries))
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(TimeRiverTheme.page)
+        .navigationTitle("已完成目标")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+private struct GoalListRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let goal: Goal
+    let seconds: TimeInterval
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: goal.completedAt == nil ? "flag.fill" : "checkmark.circle.fill")
+                .font(.title3)
+                .foregroundStyle(goal.color.color)
+                .frame(width: 44, height: 44)
+                .background(goal.color.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(goal.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                if let completedAt = goal.completedAt {
+                    Text("完成于 \(completedAt, format: .dateTime.year().month().day())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if !goal.subtitle.isEmpty {
+                    Text(goal.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if dynamicTypeSize.isAccessibilitySize {
+                    Text("累计投入 \(durationLabel(seconds))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            if !dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(durationLabel(seconds))
+                        .font(.subheadline.weight(.semibold))
+                    Text("累计投入")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    private var accessibilitySummary: String {
+        let status = goal.completedAt.map {
+            "已完成，完成于 \($0.formatted(date: .abbreviated, time: .omitted))"
+        } ?? "未完成"
+        return "\(goal.title)，\(status)，累计投入 \(durationLabel(seconds))"
     }
 }
 
 struct GoalDetailView: View {
+    @Environment(\.modelContext) private var modelContext
     let goal: Goal
     var interval: DateInterval? = nil
     @Query private var entries: [TimeEntry]
     @Query private var categories: [ActivityCategory]
     @Query private var subcategories: [ActivitySubcategory]
     @State private var editingGoal = false
-    @State private var editingEntry: TimeEntry?
+    @State private var showingSaveError = false
+
+    private var allMatches: [TimeEntry] {
+        entries.filter { $0.endedAt != nil && belongsToGoal($0, goal: goal) }
+    }
 
     private var matching: [TimeEntry] {
-        entries.filter { entry in
-            guard entry.endedAt != nil,
-                  entry.goalID == goal.id || (entry.goalID == nil && entry.goalTitle == goal.title)
-            else { return false }
-            if let interval { return TimeMath.seconds(entry, in: interval) > 0 }
-            return true
+        allMatches.filter { entry in
+            guard let interval else { return true }
+            return TimeMath.seconds(entry, in: interval) > 0
         }.sorted { $0.startedAt > $1.startedAt }
     }
 
-    private var allTime: TimeInterval {
-        entries.filter { $0.endedAt != nil &&
-            ($0.goalID == goal.id || ($0.goalID == nil && $0.goalTitle == goal.title)) }
-            .reduce(0) { $0 + $1.duration(at: $1.endedAt ?? .now) }
-    }
-
-    private func counted(_ entry: TimeEntry) -> TimeInterval {
-        if let interval { return TimeMath.seconds(entry, in: interval) }
-        return entry.duration(at: entry.endedAt ?? .now)
+    private var periodSeconds: TimeInterval {
+        matching.reduce(0) { result, entry in
+            result + (interval.map { TimeMath.seconds(entry, in: $0) }
+                ?? entry.duration(at: entry.endedAt ?? .now))
+        }
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("\(interval == nil ? "累计投入" : "本期投入") \(durationLabel(matching.reduce(0) { $0 + counted($1) }))")
-                    .font(.title3.bold()).foregroundStyle(TimeRiverTheme.ink)
-                if interval != nil {
-                    Text("累计投入 \(durationLabel(allTime))")
-                        .font(.subheadline).foregroundStyle(TimeRiverTheme.inkSoft)
-                }
-                if matching.isEmpty { Text("尚无关联记录").foregroundStyle(TimeRiverTheme.inkSoft) }
-                if !matching.isEmpty {
-                    Text("活动构成").font(.headline).foregroundStyle(TimeRiverTheme.ink).padding(.top, 8)
-                    ForEach(categories.filter { category in
-                        matching.contains { TimeRiver.category(for: $0, in: categories)?.id == category.id }
-                    }, id: \.id) { category in
-                        HStack {
-                            Image(systemName: category.symbol).foregroundStyle(category.color.color)
-                            Text(category.title)
-                            Spacer()
-                            Text(durationLabel(matching.filter {
-                                TimeRiver.category(for: $0, in: categories)?.id == category.id
-                            }.reduce(0) { $0 + counted($1) }))
-                        }
-                        .font(.subheadline).padding(14)
-                        .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    Text("相关记录").font(.headline).foregroundStyle(TimeRiverTheme.ink).padding(.top, 8)
-                }
-                ForEach(matching, id: \.id) { entry in
-                    Button { editingEntry = entry } label: {
-                        RecordRow(entry: entry, interval: interval ?? DateInterval(start: entry.startedAt, end: entry.endedAt ?? entry.startedAt),
-                            category: category(for: entry, in: categories),
-                            subcategory: subcategories.first { $0.id == entry.subcategoryID }, goal: goal)
-                    }
-                    .buttonStyle(RiverPressStyle())
+            VStack(alignment: .leading, spacing: 22) {
+                GoalSummarySection(
+                    goal: goal,
+                    hasInterval: interval != nil,
+                    periodSeconds: periodSeconds,
+                    allSeconds: goalDuration(goal, entries: entries),
+                    recordCount: allMatches.count,
+                    hasActiveEntry: entries.contains { $0.isActive && belongsToGoal($0, goal: goal) },
+                    onStatusTap: toggleCompletion
+                )
+                if matching.isEmpty {
+                    GoalEmptyRecordsSection(hasInterval: interval != nil)
+                } else {
+                    GoalActivityBreakdownSection(
+                        entries: matching, categories: categories, interval: interval)
+                    GoalRelatedRecordsSection(
+                        entries: matching, categories: categories,
+                        subcategories: subcategories, goal: goal, interval: interval)
                 }
             }
             .padding(20)
         }
         .background(TimeRiverTheme.page)
-        .navigationTitle(goal.title)
-        .toolbar { Button("编辑") { editingGoal = true } }
+        .navigationTitle("目标详情")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("编辑") { editingGoal = true }
+            }
+        }
         .sheet(isPresented: $editingGoal) { GoalFormView(goal: goal) }
+        .alert("无法更新目标", isPresented: $showingSaveError) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("请稍后重试。")
+        }
+    }
+
+    private func toggleCompletion() {
+        let previous = goal.completedAt
+        goal.completedAt = previous == nil ? .now : nil
+        do {
+            try modelContext.save()
+        } catch {
+            goal.completedAt = previous
+            showingSaveError = true
+        }
+    }
+}
+
+private struct GoalSummarySection: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let goal: Goal
+    let hasInterval: Bool
+    let periodSeconds: TimeInterval
+    let allSeconds: TimeInterval
+    let recordCount: Int
+    let hasActiveEntry: Bool
+    let onStatusTap: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: goal.completedAt == nil ? "flag.fill" : "checkmark.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(goal.color.color)
+                        .frame(width: 52, height: 52)
+                        .background(goal.color.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(goal.title)
+                            .font(.system(.title2, design: .rounded, weight: .bold))
+                            .foregroundStyle(TimeRiverTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !goal.subtitle.isEmpty {
+                            Text(goal.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(TimeRiverTheme.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                if let completedAt = goal.completedAt {
+                    Label {
+                        Text("已完成 · \(completedAt, format: .dateTime.year().month().day())")
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(goal.color.color)
+                }
+                Rectangle()
+                    .fill(TimeRiverTheme.ink.opacity(0.08))
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 16) {
+                        GoalMetric(label: hasInterval ? "本期投入" : "累计投入",
+                            value: durationLabel(periodSeconds), isPrimary: true)
+                        GoalMetric(label: "关联记录", value: "\(recordCount) 条", isPrimary: false)
+                    }
+                } else {
+                    HStack(alignment: .bottom, spacing: 20) {
+                        GoalMetric(label: hasInterval ? "本期投入" : "累计投入",
+                            value: durationLabel(periodSeconds), isPrimary: true)
+                        Spacer(minLength: 0)
+                        GoalMetric(label: "关联记录", value: "\(recordCount) 条", isPrimary: false)
+                    }
+                }
+                if hasInterval {
+                    Text("累计投入 \(durationLabel(allSeconds))")
+                        .font(.subheadline)
+                        .foregroundStyle(TimeRiverTheme.inkSoft)
+                }
+                if hasActiveEntry {
+                    Label("正在计时，停止后计入累计投入", systemImage: "circle.dotted")
+                        .font(.caption)
+                        .foregroundStyle(TimeRiverTheme.inkSoft)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(22)
+            .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24)
+                    .strokeBorder(goal.color.color.opacity(0.14), lineWidth: 1)
+            }
+            if goal.completedAt == nil {
+                Button(action: onStatusTap) {
+                    Label("标记完成", systemImage: "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(TimeRiverTheme.button)
+            } else {
+                Button(action: onStatusTap) {
+                    Label("撤销完成", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity)
+                }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .tint(TimeRiverTheme.mintDeep)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct GoalMetric: View {
+    let label: String
+    let value: String
+    let isPrimary: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(TimeRiverTheme.inkSoft)
+            Text(value)
+                .font(isPrimary ? .system(.largeTitle, design: .rounded, weight: .bold) : .title3.weight(.semibold))
+                .foregroundStyle(TimeRiverTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct GoalEmptyRecordsSection: View {
+    let hasInterval: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("相关记录")
+                .font(.headline)
+                .foregroundStyle(TimeRiverTheme.ink)
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.title3)
+                    .foregroundStyle(TimeRiverTheme.mintDeep)
+                    .frame(width: 44, height: 44)
+                    .background(TimeRiverTheme.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(hasInterval ? "本期还没有记录" : "还没有关联记录")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(TimeRiverTheme.ink)
+                    Text(hasInterval
+                        ? "这个时间范围内还没有投入，累计记录仍会保留。"
+                        : "下次计时或补记时选择这个目标，投入的时间就会出现在这里。")
+                        .font(.subheadline)
+                        .foregroundStyle(TimeRiverTheme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+}
+
+private struct GoalActivityBreakdownSection: View {
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let interval: DateInterval?
+
+    private var usedCategories: [ActivityCategory] {
+        categories.filter { category in
+            entries.contains { TimeRiver.category(for: $0, in: categories)?.id == category.id }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("活动构成").font(.headline).foregroundStyle(TimeRiverTheme.ink)
+            ForEach(usedCategories, id: \.id) { category in
+                HStack {
+                    Image(systemName: category.symbol).foregroundStyle(category.color.color)
+                    Text(category.title)
+                    Spacer()
+                    Text(durationLabel(seconds(for: category)))
+                }
+                .font(.subheadline)
+                .padding(14)
+                .background(TimeRiverTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+    }
+
+    private func seconds(for category: ActivityCategory) -> TimeInterval {
+        entries.filter { TimeRiver.category(for: $0, in: categories)?.id == category.id }
+            .reduce(0) { result, entry in
+                result + (interval.map { TimeMath.seconds(entry, in: $0) }
+                    ?? entry.duration(at: entry.endedAt ?? .now))
+            }
+    }
+}
+
+private struct GoalRelatedRecordsSection: View {
+    let entries: [TimeEntry]
+    let categories: [ActivityCategory]
+    let subcategories: [ActivitySubcategory]
+    let goal: Goal
+    let interval: DateInterval?
+    @State private var editingEntry: TimeEntry?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("相关记录").font(.headline).foregroundStyle(TimeRiverTheme.ink)
+            ForEach(entries, id: \.id) { entry in
+                Button { editingEntry = entry } label: {
+                    RecordRow(entry: entry,
+                        interval: interval ?? DateInterval(
+                            start: entry.startedAt, end: entry.endedAt ?? entry.startedAt),
+                        category: category(for: entry, in: categories),
+                        subcategory: subcategories.first { $0.id == entry.subcategoryID },
+                        goal: goal)
+                }
+                .buttonStyle(RiverPressStyle())
+            }
+        }
         .sheet(item: $editingEntry) { EntryFormView(entry: $0) }
     }
 }
@@ -433,10 +776,13 @@ struct GoalDetailView: View {
 private struct GoalFormView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Query private var goals: [Goal]
+    @Query private var entries: [TimeEntry]
     let goal: Goal?
     @State private var title: String
     @State private var subtitle: String
     @State private var color: ColorValue
+    @State private var showingSaveError = false
 
     init(goal: Goal? = nil) {
         self.goal = goal
@@ -445,39 +791,104 @@ private struct GoalFormView: View {
         _color = State(initialValue: goal?.color ?? .mint)
     }
 
+    private var trimmedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var hasDuplicateTitle: Bool {
+        goals.contains {
+            $0.id != goal?.id &&
+            $0.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                .localizedCaseInsensitiveCompare(trimmedTitle) == .orderedSame
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                TextField("目标名称", text: $title)
-                TextField("简短说明（可选）", text: $subtitle)
+                Section {
+                    TextField("目标名称", text: $title)
+                    TextField("简短说明（可选）", text: $subtitle)
+                } footer: {
+                    if hasDuplicateTitle {
+                        Text("已有同名目标，请换一个名称。")
+                            .foregroundStyle(.red)
+                    }
+                }
                 Picker("颜色", selection: $color) {
                     ForEach(ColorValue.allCases) { value in
-                        HStack { Circle().fill(value.color).frame(width: 12, height: 12); Text(value.label) }.tag(value)
+                        HStack {
+                            Circle().fill(value.color).frame(width: 12, height: 12)
+                            Text(value.label)
+                        }
+                        .tag(value)
                     }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(TimeRiverTheme.page)
             .navigationTitle(goal == nil ? "添加目标" : "编辑目标")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        if let goal {
-                            goal.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                            goal.subtitle = subtitle
-                            goal.colorRawValue = color.rawValue
-                        } else {
-                            modelContext.insert(Goal(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                subtitle: subtitle, color: color))
-                        }
-                        try? modelContext.save()
-                        dismiss()
-                    }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("保存") { save() }
+                        .disabled(trimmedTitle.isEmpty || hasDuplicateTitle)
                 }
             }
+            .alert("无法保存目标", isPresented: $showingSaveError) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text("请稍后重试。")
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        guard !trimmedTitle.isEmpty, !hasDuplicateTitle else { return }
+        if let goal {
+            let previousTitle = goal.title
+            let previousSubtitle = goal.subtitle
+            let previousColor = goal.colorRawValue
+            let uniqueLegacyTitle = goals.filter { $0.title == previousTitle }.count == 1
+            let linked = entries.filter {
+                $0.goalID == goal.id ||
+                (uniqueLegacyTitle && $0.goalID == nil && $0.goalTitle == previousTitle)
+            }
+            let previousLinks = linked.map { ($0, $0.goalID, $0.goalTitle) }
+            goal.title = trimmedTitle
+            goal.subtitle = subtitle
+            goal.colorRawValue = color.rawValue
+            for entry in linked {
+                entry.goalID = goal.id
+                entry.goalTitle = trimmedTitle
+            }
+            do {
+                try modelContext.save()
+                dismiss()
+            } catch {
+                goal.title = previousTitle
+                goal.subtitle = previousSubtitle
+                goal.colorRawValue = previousColor
+                for (entry, id, oldTitle) in previousLinks {
+                    entry.goalID = id
+                    entry.goalTitle = oldTitle
+                }
+                showingSaveError = true
+            }
+        } else {
+            let created = Goal(title: trimmedTitle, subtitle: subtitle, color: color)
+            modelContext.insert(created)
+            do {
+                try modelContext.save()
+                dismiss()
+            } catch {
+                modelContext.delete(created)
+                showingSaveError = true
+            }
+        }
     }
 }

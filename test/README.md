@@ -18,6 +18,9 @@ swiftc TimeRiver/RiverGeometry.swift test/RiverGeometryChecks.swift -o /tmp/rive
 Debug 构建支持以下启动参数，可在 Xcode Scheme → Run → Arguments 中添加：
 
 - `--preview-data`：独立内存数据库，包含六条示例记录和一个目标，不读写用户记录。
+- `--qa-goals`：启动后切到目标页；可与 `--preview-data --qa-completed-goal` 一起检查未完成和已完成目标。`--qa-completed-goal` 只在预览数据中增加一个已完成目标及关联记录。
+- `--qa-all-goals-completed`：与 `--preview-data --qa-goals` 一起使用，检查没有未完成目标时的空状态及已完成入口。
+- `--qa-goal-detail`：与 `--preview-data --qa-goals` 一起进入目标详情；叠加 `--qa-empty-goal` 检查零记录空状态，或叠加 `--qa-completed-goal --qa-completed-detail` 检查已完成详情。
 - `--qa-river-scroll`：等待 4 秒后上滑到记录面板，停留 6 秒后返回顶部，检查收起／恢复；与 `--preview-data` 一起使用。
 - `--qa-native-tabs`：自动切到目标再返回时间流，检查原生页签切换与记录附件的显示／隐藏；与 `--preview-data` 一起使用。
 - `--qa-record-action`：经过 prominent Tab 的实际 selection 路由，等待 6 秒后打开、4 秒后关闭、再等 4 秒打开开始面板，验证按钮锚点及重复呈现；与 `--preview-data` 一起使用。
@@ -66,3 +69,11 @@ Debug 构建支持以下启动参数，可在 Xcode Scheme → Run → Arguments
 4. 打开新增分类，直接点图标和颜色；名称旁预览同步更新。空白或重复名称不可保存；保存后列表出现分类，取消不写入数据。
 5. 检查深浅色、大字号和长名称：分类名称可换行，摘要单行截断，图标／颜色按钮有可见选中态与 VoiceOver 标签；键盘弹出后仍可滚动表单。
 6. 展开、收起及返回首页后，历史记录、默认分类与子类不受影响；Release 不响应 QA 启动参数。
+
+## 目标状态回归
+
+1. 用 `--preview-data --qa-goals --qa-completed-goal` 启动：未完成目标显示累计投入，不显示“进行中”；“已完成目标”进入独立列表，详情仍有累计投入、活动构成和相关记录。
+2. 在未完成目标详情点“标记完成”：目标移入已完成列表，新计时的目标选择器不再列出它；补记和编辑记录仍能选择它。
+3. 在已完成目标详情点“撤销完成”：目标返回未完成列表及新计时选择器，旧记录和累计投入不归零。
+4. 用 `--preview-data --qa-goals --qa-all-goals-completed` 检查无未完成目标时，空状态和已完成入口同时可见。
+5. 编辑目标名称并返回目标详情、时间流和回顾，检查已关联记录仍归属原目标；同名和空白名称不能保存。

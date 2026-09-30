@@ -112,6 +112,9 @@ struct RootView: View {
             prepareData()
             syncLiveActivity()
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--qa-goals") {
+                selection = .goals
+            }
             if ProcessInfo.processInfo.arguments.contains("--qa-active-record") {
                 startActiveRecordForQA()
             }
@@ -161,14 +164,25 @@ struct RootView: View {
         #if DEBUG
         if previewMode && entries.isEmpty {
             let goal = Goal(title: "读完一本喜欢的书", subtitle: "为好奇心留一点时间", color: .mint)
+            if ProcessInfo.processInfo.arguments.contains("--qa-all-goals-completed") {
+                goal.completedAt = .now
+            }
             modelContext.insert(goal)
+            let completedGoal: Goal? = ProcessInfo.processInfo.arguments.contains("--qa-completed-goal")
+                ? Goal(title: "完成第一版", subtitle: "把想法做出来", color: .purple) : nil
+            if let completedGoal {
+                completedGoal.completedAt = .now
+                modelContext.insert(completedGoal)
+            }
             let end = Date.now.addingTimeInterval(-600)
             for (index, minutes) in [40.0, 55, 30, 80, 45, 25].enumerated() {
                 let item = defaultCategories[index]
                 let finish = end.addingTimeInterval(-Double(index) * 5400)
                 modelContext.insert(TimeEntry(title: item.kind.label, kind: item.kind,
                     startedAt: finish.addingTimeInterval(-minutes * 60), endedAt: finish,
-                    categoryID: item.id, goalID: index == 1 ? goal.id : nil))
+                    categoryID: item.id,
+                    goalID: index == 1 && !ProcessInfo.processInfo.arguments.contains("--qa-empty-goal")
+                        ? goal.id : (index == 3 ? completedGoal?.id : nil)))
             }
         }
         #endif
