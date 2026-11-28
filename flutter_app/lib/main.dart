@@ -12,8 +12,10 @@ import 'package:prism_ui/fade_through.dart' as prism show FadeThroughTransition;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 import 'package:prism_ui/liquid_glass.dart' as prism;
 import 'package:prism_ui/navigation_dock.dart' as prism;
-import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/shape.dart' as prism;
+import 'package:prism_ui/sidebar.dart' as prism;
+import 'package:prism_ui/surface.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 import 'package:prism_ui/view_scope.dart' as prism;
 
@@ -23,15 +25,14 @@ import 'record_forms.dart';
 import 'river_model.dart';
 import 'river_scene.dart';
 import 'river_ui.dart';
+import 'settings.dart';
 
 void main() => runApp(const TimeRiverApp());
 
 /// The dock's timer strip (60) plus its gap, kept clear at the foot of a page.
 const _stripRoom = 96.0;
 
-/// Three 86pt items and the pill's padding, as prism_ui 0.1.3 sizes the dock,
-/// so the strip stacks flush with the tab pill instead of overhanging it.
-const _dockWidth = 3 * 86.0 + 16.0;
+const _stripWidth = 270.0;
 
 class TimeRiverApp extends StatefulWidget {
   const TimeRiverApp({super.key, this.store});
@@ -44,10 +45,6 @@ class TimeRiverApp extends StatefulWidget {
 class _TimeRiverAppState extends State<TimeRiverApp> {
   late Future<RiverStore> _loaded = _open();
   RiverStore? _owned;
-  // Refracting the tall record panel costs more than a 120 Hz frame while the
-  // page moves; the solid surface returns when it stops.
-  final _pausedGlass = ValueNotifier(false);
-
   Future<RiverStore> _open() async {
     if (widget.store != null) return widget.store!;
     final dir = await getApplicationSupportDirectory();
@@ -64,7 +61,6 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
   @override
   void dispose() {
     _owned?.dispose();
-    _pausedGlass.dispose();
     super.dispose();
   }
 
@@ -109,7 +105,9 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
         builder: (context, _) => MaterialApp(
           title: 'Time River',
           debugShowCheckedModeBanner: false,
-          locale: const Locale('zh', 'CN'),
+          locale: store.language == RiverLanguage.simplifiedChinese
+              ? const Locale('zh', 'CN')
+              : null,
           supportedLocales: const [Locale('zh', 'CN')],
           localizationsDelegates: const [
             ...GlobalMaterialLocalizations.delegates,
@@ -117,6 +115,7 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
           ],
           theme: riverTheme(Brightness.light),
           darkTheme: riverTheme(Brightness.dark),
+          themeAnimationDuration: Duration.zero,
           themeMode: ThemeMode.values[store.appearance.index],
           builder: (context, child) {
             final theme = Theme.of(context);
@@ -145,23 +144,15 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
               child: prism.ViewScope(
                 size: size,
                 isMobile: !wideLayout(context, size.width),
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: _pausedGlass,
-                  builder: (context, paused, scopeChild) =>
-                      prism.LiquidGlassScope(
-                        enabled: glass && !paused,
-                        quality: prism.LiquidGlassQuality.standard,
-                        child: prism.LiquidGlassHost(
-                          enabled: glass && !paused,
-                          child: scopeChild!,
-                        ),
-                      ),
-                  child: child!,
+                child: prism.LiquidGlassScope(
+                  enabled: glass,
+                  quality: prism.LiquidGlassQuality.standard,
+                  child: prism.LiquidGlassHost(enabled: glass, child: child!),
                 ),
               ),
             );
           },
-          home: _RiverHome(store: store, pausedGlass: _pausedGlass),
+          home: _RiverHome(store: store),
         ),
       );
     },
@@ -169,9 +160,8 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
 }
 
 class _RiverHome extends StatefulWidget {
-  const _RiverHome({required this.store, required this.pausedGlass});
+  const _RiverHome({required this.store});
   final RiverStore store;
-  final ValueNotifier<bool> pausedGlass;
 
   @override
   State<_RiverHome> createState() => _RiverHomeState();
@@ -188,6 +178,7 @@ class _RiverHomeState extends State<_RiverHome>
   );
   int _tab = 0;
   bool _foreground = true, _covered = false, _stopping = false;
+  bool _sidebarExpanded = false;
   Future<void>? _timerSync;
   bool _syncAgain = false;
   (String, String?)? _synced;
@@ -301,6 +292,16 @@ class _RiverHomeState extends State<_RiverHome>
     }
   }
 
+  Future<void> _settings() async {
+    if (_covered) return;
+    setState(() => _covered = true);
+    try {
+      await pushSecondaryPage(context, SettingsPage(store: _store));
+    } finally {
+      if (mounted) setState(() => _covered = false);
+    }
+  }
+
   void _edit(TimeEntry entry) =>
       _form(EntryForm(store: _store, date: entry.startedAt, entry: entry));
 
@@ -351,9 +352,7 @@ class _RiverHomeState extends State<_RiverHome>
         radius: 22,
         child: prism.PressSurface(
           fill: const Color(0x00000000),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
+          shape: prism.AppShape.all(22),
           onPressed: _stopping ? null : _record,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -436,7 +435,6 @@ class _RiverHomeState extends State<_RiverHome>
         final width = constraints.maxWidth;
         final wide = wideLayout(context, width);
         final theme = Theme.of(context);
-        final colors = theme.colorScheme;
         final dock = prism.NavigationDock(
           destinations: _dockItems,
           selectedIndex: _tab,
@@ -453,10 +451,14 @@ class _RiverHomeState extends State<_RiverHome>
             onManual: (date) => _form(EntryForm(store: _store, date: date)),
             onEdit: _edit,
             recordButton: wide ? _recordPanelButton(context) : null,
-            pausedGlass: widget.pausedGlass,
+            onSettings: _settings,
           ),
-          GoalsPage(store: _store, onEditEntry: _edit, bottom: bottom),
-          InsightsPage(store: _store, onEditEntry: _edit, bottom: bottom),
+          InsightsPage(
+            store: _store,
+            onEditEntry: _edit,
+            onSettings: _settings,
+            bottom: bottom,
+          ),
         ];
         final content = prism.FadeThroughTransition(
           animation: MediaQuery.disableAnimationsOf(context)
@@ -489,24 +491,19 @@ class _RiverHomeState extends State<_RiverHome>
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      NavigationRail(
-                        backgroundColor: colors.surface.withValues(alpha: .66),
-                        labelType: NavigationRailLabelType.all,
+                      prism.NavigationSidebar(
+                        expanded: _sidebarExpanded,
                         selectedIndex: _tab,
-                        onDestinationSelected: _select,
-                        destinations: const [
-                          NavigationRailDestination(
-                            icon: Icon(Icons.waves),
-                            label: Text('时间流'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(CupertinoIcons.flag),
-                            label: Text('目标'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(CupertinoIcons.chart_pie),
-                            label: Text('复盘'),
-                          ),
+                        onSelected: _select,
+                        onToggle: () => setState(
+                          () => _sidebarExpanded = !_sidebarExpanded,
+                        ),
+                        destinations: [
+                          for (final item in _dockItems)
+                            prism.SidebarDestination(
+                              glyph: item.glyph,
+                              label: item.label,
+                            ),
                         ],
                       ),
                       Expanded(child: content),
@@ -528,7 +525,7 @@ class _RiverHomeState extends State<_RiverHome>
                               child: Center(
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
-                                    maxWidth: _dockWidth,
+                                    maxWidth: _stripWidth,
                                   ),
                                   child: MediaQuery.withClampedTextScaling(
                                     maxScaleFactor: 1.4,
@@ -560,12 +557,6 @@ const _dockItems = [
     ]),
   ),
   prism.NavigationDockDestination(
-    label: '目标',
-    glyph: glyph.Glyph([
-      glyph.GlyphPath('M5 21 V4 C11 0 13 8 20 4 V14 C13 18 11 10 5 14'),
-    ]),
-  ),
-  prism.NavigationDockDestination(
     label: '复盘',
     glyph: glyph.Glyph([
       glyph.GlyphPath(
@@ -583,7 +574,7 @@ class _Timeline extends StatefulWidget {
     required this.onManual,
     required this.onEdit,
     required this.recordButton,
-    required this.pausedGlass,
+    required this.onSettings,
   });
   final RiverStore store;
   final bool active;
@@ -591,7 +582,7 @@ class _Timeline extends StatefulWidget {
   final ValueChanged<DateTime> onManual;
   final ValueChanged<TimeEntry> onEdit;
   final Widget? recordButton;
-  final ValueNotifier<bool> pausedGlass;
+  final VoidCallback onSettings;
 
   @override
   State<_Timeline> createState() => _TimelineState();
@@ -600,22 +591,12 @@ class _Timeline extends StatefulWidget {
 class _TimelineState extends State<_Timeline> {
   final _scroll = ScrollController();
   Timer? _clock;
-  Timer? _scrollIdle;
   DateTime? _selected;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     _updateClock();
-  }
-
-  void _onScroll() {
-    widget.pausedGlass.value = true;
-    _scrollIdle?.cancel();
-    _scrollIdle = Timer(const Duration(milliseconds: 140), () {
-      if (mounted) widget.pausedGlass.value = false;
-    });
   }
 
   @override
@@ -636,10 +617,8 @@ class _TimelineState extends State<_Timeline> {
 
   @override
   void dispose() {
-    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _clock?.cancel();
-    _scrollIdle?.cancel();
     super.dispose();
   }
 
@@ -749,11 +728,11 @@ class _TimelineState extends State<_Timeline> {
           label: '补记',
           icon: CupertinoIcons.plus,
           tonal: true,
-          minHeight: 44,
           onPressed: () => widget.onManual(date),
         );
-        final record = riverGlass(
-          context,
+        final record = prism.Surface(
+          color: colors.surface,
+          shape: prism.AppShape.xxl,
           child: Material(
             type: MaterialType.transparency,
             child: ConstrainedBox(
@@ -915,45 +894,11 @@ class _TimelineState extends State<_Timeline> {
                           ),
                         ),
                       ),
-                      prism.PopupAnchor(
-                        bare: true,
-                        targetBuilder: (open) => IconButton(
-                          tooltip: '外观',
-                          onPressed: open,
-                          icon: const Icon(CupertinoIcons.circle_lefthalf_fill),
-                        ),
-                        popupBuilder: (_) => prism.PopupMenu(
-                          items: [
-                            for (final value in RiverAppearance.values)
-                              prism.PopupMenuItem(
-                                label: const ['跟随系统', '浅色', '深色'][value.index],
-                                checked: value == store.appearance,
-                                onPressed: () async {
-                                  try {
-                                    await store.setAppearance(value);
-                                  } catch (error) {
-                                    if (context.mounted) {
-                                      showSaveError(context, error);
-                                    }
-                                  }
-                                },
-                              ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '管理分类',
-                        icon: const Icon(CupertinoIcons.square_grid_2x2),
-                        onPressed: () async {
-                          _clock?.cancel();
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => CategoryManager(store: store),
-                            ),
-                          );
-                          if (mounted) _updateClock();
-                        },
+                      riverIconButton(
+                        context,
+                        icon: Icons.settings_outlined,
+                        label: '设置',
+                        onPressed: widget.onSettings,
                       ),
                     ],
                   ),
@@ -973,7 +918,7 @@ class _TimelineState extends State<_Timeline> {
                     )
                   else ...[
                     hero,
-                    // The glass panel sits into the island's foot rather than
+                    // The record panel sits into the island's foot rather than
                     // leaving a strip of empty background between them.
                     Transform.translate(
                       offset: const Offset(0, -12),

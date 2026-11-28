@@ -8,7 +8,11 @@ import 'package:prism_ui/card.dart' as prism;
 import 'package:prism_ui/l10n.dart' as prism;
 import 'package:prism_ui/list_row.dart' as prism;
 import 'package:prism_ui/liquid_glass.dart' as prism;
+import 'package:prism_ui/metrics.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/scaffold.dart' as prism;
+import 'package:prism_ui/shape.dart' as prism;
+import 'package:prism_ui/surface.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 
 import 'river_model.dart';
@@ -139,18 +143,75 @@ Widget categoryMark(
   );
 }
 
+class RiverPage extends StatelessWidget {
+  const RiverPage({
+    super.key,
+    required this.title,
+    this.actions = const [],
+    required this.child,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    resizeToAvoidBottomInset: false,
+    body: prism.PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(prism.pageToolbarHeight),
+        child: ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: prism.AppBar(
+            leading: Center(
+              child: riverIconButton(
+                context,
+                icon: Icons.arrow_back_rounded,
+                label: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+            ),
+            title: Text(title),
+            actions: actions,
+          ),
+        ),
+      ),
+      body: SafeArea(child: child),
+    ),
+  );
+}
+
+Widget riverIconButton(
+  BuildContext context, {
+  required IconData icon,
+  required String label,
+  required VoidCallback onPressed,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  return Tooltip(
+    message: label,
+    child: prism.PressSurface(
+      fill: colors.surface,
+      foreground: colors.onSurface,
+      shape: prism.AppShape.full,
+      minimum: const BoxConstraints.tightFor(width: 48, height: 48),
+      onPressed: onPressed,
+      child: Icon(icon, size: 20),
+    ),
+  );
+}
+
 Widget riverGlass(
   BuildContext context, {
   required Widget child,
   double radius = 30,
 }) {
-  final rounding = BorderRadius.circular(radius);
+  final rounding = prism.AppRadius.all(radius);
   if (!prism.LiquidGlassScope.of(context)) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: rounding,
-      ),
+    return prism.Surface(
+      color: Theme.of(context).colorScheme.surface,
+      shape: prism.AppShape.all(radius),
       child: child,
     );
   }
@@ -193,7 +254,7 @@ Widget entryTile(
   final adaptive = MediaQuery.textScalerOf(context).scale(14) > 21;
   return prism.PressSurface(
     fill: const Color(0x00000000),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    shape: prism.AppShape.lg,
     padding: EdgeInsets.zero,
     onPressed: onTap,
     child: prism.ListRow(
@@ -250,7 +311,7 @@ Widget riverButton(
     fill: enabled
         ? (tonal ? colors.primaryContainer : colors.primary)
         : colors.surfaceContainerHighest,
-    shape: const StadiumBorder(),
+    shape: prism.AppShape.full,
     foreground: foreground,
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
     minimum: BoxConstraints(minHeight: minHeight),

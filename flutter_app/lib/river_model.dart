@@ -19,6 +19,8 @@ enum RiverColor {
 
 enum RiverAppearance { system, light, dark }
 
+enum RiverLanguage { system, simplifiedChinese }
+
 DateTime _date(Object? value) =>
     DateTime.fromMillisecondsSinceEpoch(value as int);
 int? _millis(DateTime? date) => date?.millisecondsSinceEpoch;
@@ -173,6 +175,7 @@ class RiverStore extends ChangeNotifier {
       store.goals;
       store.notes;
       store.appearance;
+      store.language;
       return store;
     }
     return RiverStore._(file, now ?? DateTime.now, {
@@ -212,6 +215,8 @@ class RiverStore extends ChangeNotifier {
   Map<String, String> get notes => Map.unmodifiable(_data['notes'] as Map);
   RiverAppearance get appearance =>
       RiverAppearance.values.byName(_data['appearance'] as String);
+  RiverLanguage get language =>
+      RiverLanguage.values.byName(_data['language'] as String? ?? 'system');
   TimeEntry? get active => entries.where((e) => e.endedAt == null).firstOrNull;
 
   ActivityCategory categoryFor(TimeEntry entry) =>
@@ -462,8 +467,14 @@ class RiverStore extends ChangeNotifier {
     return {'notes': next};
   });
 
-  Future<void> setAppearance(RiverAppearance appearance) =>
-      _change(() => {'appearance': appearance.name});
+  Future<void> setAppearance(RiverAppearance appearance) => _change(
+    () =>
+        this.appearance == appearance ? null : {'appearance': appearance.name},
+  );
+
+  Future<void> setLanguage(RiverLanguage language) => _change(
+    () => this.language == language ? null : {'language': language.name},
+  );
 }
 
 class RiverInputError implements Exception {

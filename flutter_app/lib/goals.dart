@@ -2,22 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/card_surface.dart' as prism;
 import 'package:prism_ui/chip.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/shape.dart' as prism;
+import 'package:prism_ui/surface.dart' as prism;
 
 import 'record_forms.dart';
 import 'river_model.dart';
 import 'river_ui.dart';
 
-void pushSecondaryPage(BuildContext context, Widget page) {
-  Navigator.of(context).push(
-    MediaQuery.disableAnimationsOf(context)
-        ? PageRouteBuilder<void>(
-            pageBuilder: (_, _, _) => page,
-            transitionDuration: Duration.zero,
-            reverseTransitionDuration: Duration.zero,
-          )
-        : MaterialPageRoute<void>(builder: (_) => page),
-  );
-}
+Future<void> pushSecondaryPage(BuildContext context, Widget page) =>
+    Navigator.of(context).push(
+      MediaQuery.disableAnimationsOf(context)
+          ? PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => page,
+              transitionDuration: Duration.zero,
+              reverseTransitionDuration: Duration.zero,
+            )
+          : MaterialPageRoute<void>(builder: (_) => page),
+    );
 
 class GoalsPage extends StatelessWidget {
   const GoalsPage({
@@ -51,7 +52,7 @@ class GoalsPage extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: _heading(context, '目标', large: true)),
+                    Expanded(child: _heading(context, '未完成目标')),
                     Tooltip(
                       message: '添加目标',
                       child: prism.PressSurface(
@@ -59,8 +60,8 @@ class GoalsPage extends StatelessWidget {
                         shape: const CircleBorder(),
                         foreground: Theme.of(context).colorScheme.primary,
                         minimum: const BoxConstraints.tightFor(
-                          width: 44,
-                          height: 44,
+                          width: 48,
+                          height: 48,
                         ),
                         onPressed: () => _showGoalForm(context, store),
                         child: const Icon(Icons.add_rounded),
@@ -595,13 +596,10 @@ Widget _goalPanel(
   BuildContext context, {
   required Widget child,
   EdgeInsets padding = const EdgeInsets.all(20),
-}) => Container(
-  padding: padding,
-  decoration: BoxDecoration(
-    color: Theme.of(context).colorScheme.surface,
-    borderRadius: BorderRadius.circular(24),
-  ),
-  child: child,
+}) => prism.Surface(
+  color: Theme.of(context).colorScheme.surface,
+  shape: prism.AppShape.xl,
+  child: Padding(padding: padding, child: child),
 );
 
 Widget _goalLink(
@@ -610,7 +608,7 @@ Widget _goalLink(
   required VoidCallback onTap,
 }) {
   final surface = Theme.of(context).colorScheme.surface;
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(24));
+  const shape = prism.AppShape.xl;
   const padding = EdgeInsets.all(20);
   if (!MediaQuery.disableAnimationsOf(context)) {
     return prism.PressSurface(

@@ -90,6 +90,27 @@ void main() {
     },
   );
 
+  test(
+    'old snapshots default to system language and keep their records',
+    () async {
+      await store.start(store.categories.first.id);
+      final id = store.active!.id;
+      final old = await RiverStore.open(file);
+      addTearDown(old.dispose);
+      expect(old.language, RiverLanguage.system);
+      await old.setLanguage(RiverLanguage.simplifiedChinese);
+      await Future.wait([
+        old.setAppearance(RiverAppearance.dark),
+        old.setAppearance(RiverAppearance.light),
+      ]);
+      final restored = await RiverStore.open(file);
+      addTearDown(restored.dispose);
+      expect(restored.language, RiverLanguage.simplifiedChinese);
+      expect(restored.appearance, RiverAppearance.light);
+      expect(restored.active?.id, id);
+    },
+  );
+
   test('unreadable data remains untouched', () async {
     const unsupported = '{"version":999}';
     await file.writeAsString(unsupported);

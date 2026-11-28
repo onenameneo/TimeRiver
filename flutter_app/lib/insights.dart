@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/segmented_control.dart' as prism;
+import 'package:prism_ui/shape.dart' as prism;
+import 'package:prism_ui/surface.dart' as prism;
 
 import 'goals.dart';
 import 'river_model.dart';
@@ -15,11 +17,13 @@ class InsightsPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.onEditEntry,
+    this.onSettings,
     this.bottom = 120,
   });
 
   final RiverStore store;
   final ValueChanged<TimeEntry> onEditEntry;
+  final VoidCallback? onSettings;
   final double bottom;
 
   @override
@@ -81,7 +85,18 @@ class _InsightsPageState extends State<InsightsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 20,
                   children: [
-                    _title(context, '复盘', large: true),
+                    Row(
+                      children: [
+                        Expanded(child: _title(context, '复盘', large: true)),
+                        if (widget.onSettings case final open?)
+                          riverIconButton(
+                            context,
+                            icon: Icons.settings_outlined,
+                            label: '设置',
+                            onPressed: open,
+                          ),
+                      ],
+                    ),
                     SizedBox(
                       width: wide ? 420 : double.infinity,
                       child: Column(
@@ -175,6 +190,31 @@ class _InsightsPageState extends State<InsightsPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             spacing: 20,
                             children: [
+                              if (_period != TimePeriod.day)
+                                _Panel(
+                                  child: _trend(
+                                    context,
+                                    span,
+                                    entries,
+                                    categories,
+                                    now,
+                                  ),
+                                ),
+                              if (store.goals.isNotEmpty)
+                                _Panel(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: RiverExpansion(
+                                    label: '更多统计',
+                                    child: _goalStats(
+                                      context,
+                                      span,
+                                      entries,
+                                      denominator,
+                                    ),
+                                  ),
+                                ),
                               _NoteEditor(
                                 key: ValueKey(noteKey),
                                 text: note,
@@ -182,40 +222,6 @@ class _InsightsPageState extends State<InsightsPage> {
                                 saving: draft != null && !draft.failed,
                                 onChanged: (text) => _writeNote(noteKey, text),
                               ),
-                              if (_period != TimePeriod.day ||
-                                  store.goals.isNotEmpty)
-                                _Panel(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  child: RiverExpansion(
-                                    label: '更多统计',
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        if (_period != TimePeriod.day)
-                                          _trend(
-                                            context,
-                                            span,
-                                            entries,
-                                            categories,
-                                            now,
-                                          ),
-                                        if (store.goals.isNotEmpty) ...[
-                                          if (_period != TimePeriod.day)
-                                            const SizedBox(height: 16),
-                                          _goalStats(
-                                            context,
-                                            span,
-                                            entries,
-                                            denominator,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
                             ],
                           ),
                         ),
@@ -466,7 +472,7 @@ class _InsightsPageState extends State<InsightsPage> {
               bare: true,
               targetBuilder: (open) => prism.PressSurface(
                 fill: const Color(0x00000000),
-                shape: const StadiumBorder(),
+                shape: prism.AppShape.full,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 8,
                   vertical: 14,
@@ -518,9 +524,10 @@ class _InsightsPageState extends State<InsightsPage> {
                       excludeSemantics: true,
                       child: SizedBox(
                         width: 48,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => open(day),
+                        child: prism.PressSurface(
+                          fill: Colors.transparent,
+                          shape: prism.AppShape.sm,
+                          onPressed: () => open(day),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Column(
@@ -1077,9 +1084,11 @@ class _StatLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final ink = tint ?? colors.primary;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+    return prism.PressSurface(
+      onPressed: onTap,
+      fill: Colors.transparent,
+      shape: prism.AppShape.md,
+      minimum: const BoxConstraints(minHeight: 48),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
@@ -1128,9 +1137,9 @@ class _Panel extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => prism.Surface(
     color: Theme.of(context).colorScheme.surface,
-    borderRadius: BorderRadius.circular(24),
+    shape: prism.AppShape.xl,
     child: Padding(padding: padding, child: child),
   );
 }

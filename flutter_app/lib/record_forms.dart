@@ -503,74 +503,70 @@ class CategoryManager extends StatelessWidget {
   final RiverStore store;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('分类'),
-      actions: [
-        IconButton(
-          tooltip: '添加分类',
+  Widget build(BuildContext context) => RiverPage(
+    title: '分类管理',
+    actions: [
+      Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: riverIconButton(
+          context,
+          label: '添加分类',
+          icon: Icons.add_rounded,
           onPressed: () => showRiverForm(context, _CategoryForm(store: store)),
-          icon: const Icon(CupertinoIcons.plus),
         ),
-      ],
-    ),
-    body: SafeArea(
-      top: false,
-      child: ListenableBuilder(
-        listenable: store,
-        builder: (context, _) {
-          final categories = store.categories;
-          final children = store.subcategories;
-          final colors = Theme.of(context).colorScheme;
-          final own = {
-            for (final c in categories)
-              c.id: children.where((s) => s.categoryId == c.id).toList(),
-          };
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-                children: [
-                  for (final c in categories) ...[
-                    RiverExpansion(
-                      key: PageStorageKey(c.id),
-                      label: c.title,
-                      leading: categoryMark(context, c),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final s in own[c.id]!)
-                            prism.ListRow(
-                              padding: const EdgeInsets.only(
-                                left: 20,
-                                right: 20,
-                              ),
-                              title: Text(s.title),
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: _SubcategoryField(
-                              store: store,
-                              categoryId: c.id,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  const SizedBox(height: 8),
-                  Text(
-                    '展开分类，查看或添加子类。',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
+    ],
+    child: ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final categories = store.categories;
+        final children = store.subcategories;
+        final colors = Theme.of(context).colorScheme;
+        final own = {
+          for (final c in categories)
+            c.id: children.where((s) => s.categoryId == c.id).toList(),
+        };
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+              children: [
+                for (final c in categories) ...[
+                  RiverExpansion(
+                    key: PageStorageKey(c.id),
+                    label: c.title,
+                    leading: categoryMark(context, c),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final s in own[c.id]!)
+                          prism.ListRow(
+                            padding: const EdgeInsets.only(left: 20, right: 20),
+                            title: Text(s.title),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _SubcategoryField(
+                            store: store,
+                            categoryId: c.id,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  '展开分类，查看或添加子类。',
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 }
