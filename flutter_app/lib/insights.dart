@@ -1,0 +1,1154 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart';
+import 'package:prism_ui/popup.dart' as prism;
+import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/segmented_control.dart' as prism;
+
+import 'goals.dart';
+import 'river_model.dart';
+import 'river_ui.dart';
+
+class InsightsPage extends StatefulWidget {
+  const InsightsPage({
+    super.key,
+    required this.store,
+    required this.onEditEntry,
+    this.bottom = 120,
+  });
+
+  final RiverStore store;
+  final ValueChanged<TimeEntry> onEditEntry;
+  final double bottom;
+
+  @override
+  State<InsightsPage> createState() => _InsightsPageState();
+}
+
+class _InsightsPageState extends State<InsightsPage> {
+  TimePeriod _period = TimePeriod.day;
+  DateTime _anchor = DateTime.now();
+  String? _trendCategoryId;
+  final _drafts = <String, _NoteDraft>{};
+
+  Future<void> _writeNote(String key, String text) async {
+    final draft = _NoteDraft(text);
+    setState(() => _drafts[key] = draft);
+    try {
+      await widget.store.saveNote(key, text);
+      if (mounted && identical(_drafts[key], draft)) {
+        setState(() => _drafts.remove(key));
+      }
+    } catch (_) {
+      if (mounted && identical(_drafts[key], draft)) {
+        setState(() => draft.failed = true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.store,
+    builder: (context, _) {
+      final store = widget.store;
+      final now = DateTime.now();
+      final span = _period.span(_anchor);
+      final past = span.start.isBefore(_period.span(now).start);
+      final denominator = _period.denominator(_anchor);
+      final categories = {
+        for (final category in store.categories) category.id: category,
+      };
+      final entries = store.entries
+          .where((entry) => span.seconds(entry) > 0)
+          .toList();
+      final noteKey = _period.key(_anchor);
+      final draft = _drafts[noteKey];
+      final note = draft?.text ?? store.notes[noteKey] ?? '';
+      return SingleChildScrollView(
+        key: const PageStorageKey('insights'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(20, 20, 20, widget.bottom),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide =
+                    constraints.maxWidth >= 810 &&
+                    MediaQuery.textScalerOf(context).scale(16) < 21;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 20,
+                  children: [
+                    _title(context, '复盘', large: true),
+                    SizedBox(
+                      width: wide ? 420 : double.infinity,
+                      child: Column(
+                        spacing: 4,
+                        children: [
+                          if (MediaQuery.disableAnimationsOf(context) ||
+                              MediaQuery.textScalerOf(context).scale(16) > 21)
+                            SegmentedButton<TimePeriod>(
+                              segments: [
+                                for (final item in TimePeriod.values)
+                                  ButtonSegment(
+                                    value: item,
+                                    label: Text(item.label),
+                                  ),
+                              ],
+                              selected: {_period},
+                              showSelectedIcon: false,
+                              onSelectionChanged: (values) =>
+                                  setState(() => _period = values.single),
+                            )
+                          else
+                            prism.SegmentedControl<TimePeriod>(
+                              segments: [
+                                for (final item in TimePeriod.values)
+                                  (item, item.label),
+                              ],
+                              value: _period,
+                              onChanged: (item) =>
+                                  setState(() => _period = item),
+                            ),
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: '上一个周期',
+                                icon: const Icon(Icons.chevron_left_rounded),
+                                onPressed: () => setState(
+                                  () => _anchor = _period.move(_anchor, -1),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  _period.caption(_anchor),
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '下一个周期',
+                                icon: const Icon(Icons.chevron_right_rounded),
+                                onPressed: past
+                                    ? () => setState(() {
+                                        final next = _period.move(_anchor, 1);
+                                        _anchor = next.isAfter(now)
+                                            ? now
+                                            : next;
+                                      })
+                                    : null,
+                              ),
+                              if (past)
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _anchor = now),
+                                  child: const Text('当前'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flex(
+                      direction: wide ? Axis.horizontal : Axis.vertical,
+                      crossAxisAlignment: wide
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.stretch,
+                      spacing: 20,
+                      children: [
+                        Flexible(
+                          flex: wide ? 52 : 0,
+                          child: _distribution(
+                            context,
+                            span,
+                            entries,
+                            categories,
+                            denominator,
+                            now,
+                          ),
+                        ),
+                        Flexible(
+                          flex: wide ? 48 : 0,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 20,
+                            children: [
+                              _NoteEditor(
+                                key: ValueKey(noteKey),
+                                text: note,
+                                failed: draft?.failed ?? false,
+                                saving: draft != null && !draft.failed,
+                                onChanged: (text) => _writeNote(noteKey, text),
+                              ),
+                              if (_period != TimePeriod.day ||
+                                  store.goals.isNotEmpty)
+                                _Panel(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: RiverExpansion(
+                                    label: '更多统计',
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (_period != TimePeriod.day)
+                                          _trend(
+                                            context,
+                                            span,
+                                            entries,
+                                            categories,
+                                            now,
+                                          ),
+                                        if (store.goals.isNotEmpty) ...[
+                                          if (_period != TimePeriod.day)
+                                            const SizedBox(height: 16),
+                                          _goalStats(
+                                            context,
+                                            span,
+                                            entries,
+                                            denominator,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  void _showRecords(
+    BuildContext context,
+    String title,
+    TimeSpan span,
+    bool Function(TimeEntry) filter,
+  ) {
+    pushSecondaryPage(
+      context,
+      _ReflectionRecords(
+        store: widget.store,
+        title: title,
+        span: span,
+        filter: filter,
+        onEditEntry: widget.onEditEntry,
+      ),
+    );
+  }
+
+  Widget _distribution(
+    BuildContext context,
+    TimeSpan span,
+    List<TimeEntry> entries,
+    Map<String, ActivityCategory> categories,
+    double denominator,
+    DateTime now,
+  ) {
+    final amounts = <String?, double>{};
+    for (final entry in entries) {
+      final id = categories[entry.categoryId]?.id;
+      amounts.update(
+        id,
+        (seconds) => seconds + span.seconds(entry),
+        ifAbsent: () => span.seconds(entry),
+      );
+    }
+    final ids = amounts.keys.toList()
+      ..sort((a, b) {
+        if (a == null) return b == null ? 0 : 1;
+        if (b == null) return -1;
+        final comparison = amounts[b]!.compareTo(amounts[a]!);
+        return comparison == 0 ? a.compareTo(b) : comparison;
+      });
+    final slices = [
+      for (final id in ids) (category: categories[id], seconds: amounts[id]!),
+    ];
+    final total = span.total(entries);
+    final active = widget.store.entries
+        .where(
+          (entry) =>
+              entry.endedAt == null &&
+              entry.startedAt.isBefore(span.end) &&
+              now.isAfter(span.start),
+        )
+        .firstOrNull;
+    final colors = Theme.of(context).colorScheme;
+    void open(_Slice slice) {
+      final category = slice.category;
+      if (category != null) {
+        pushSecondaryPage(
+          context,
+          _ReflectionRecords(
+            store: widget.store,
+            title: category.title,
+            span: span,
+            filter: (entry) => entry.categoryId == category.id,
+            categoryId: category.id,
+            denominator: denominator,
+            periodName: _period == TimePeriod.day ? '全天' : '周期',
+            onEditEntry: widget.onEditEntry,
+          ),
+        );
+      } else {
+        _showRecords(
+          context,
+          slice.title,
+          span,
+          (entry) => !widget.store.categories.any(
+            (value) => value.id == entry.categoryId,
+          ),
+        );
+      }
+    }
+
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          _title(context, '时间分布'),
+          _ReflectionRing(
+            slices: slices,
+            denominator: denominator,
+            total: total,
+            periodName: _period == TimePeriod.day ? '全天' : '完整周期',
+            onTap: open,
+          ),
+          if (slices.isEmpty)
+            Text(
+              '还没有已结束的记录，也可以先写下此刻的想法。',
+              style: _muted(context),
+              textAlign: TextAlign.center,
+            ),
+          if (slices.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, slice) in slices.indexed) ...[
+                  if (index > 0) const Divider(height: 1),
+                  _StatLink(
+                    title: slice.title,
+                    detail:
+                        '${durationLabel(slice.seconds)} · ${_percent(slice.seconds, denominator)}',
+                    tint:
+                        slice.category?.color._ringTint(context) ??
+                        colors.onSurfaceVariant,
+                    onTap: () => open(slice),
+                  ),
+                ],
+              ],
+            ),
+          if (active != null)
+            Text(
+              '${categories[active.categoryId]?.title ?? active.title}正在计时，停止后计入统计',
+              style: _muted(context),
+            ),
+          if (total > denominator)
+            Text('累计记录超过完整周期，环形图最多显示一圈；请查看明细中的重叠记录。', style: _muted(context))
+          else if (slices.isNotEmpty)
+            Text('灰色部分未计入统计。', style: _muted(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _goalStats(
+    BuildContext context,
+    TimeSpan span,
+    List<TimeEntry> entries,
+    double denominator,
+  ) {
+    final goals = {for (final goal in widget.store.goals) goal.id: goal};
+    final amounts = <String?, double>{};
+    for (final entry in entries) {
+      final id = goals[entry.goalId]?.id;
+      amounts.update(
+        id,
+        (seconds) => seconds + span.seconds(entry),
+        ifAbsent: () => span.seconds(entry),
+      );
+    }
+    final periodName = _period == TimePeriod.day ? '全天' : '周期';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        _title(context, '目标投入'),
+        for (final goal in goals.values)
+          if (amounts.containsKey(goal.id))
+            _investmentLink(
+              context,
+              title: goal.completedAt == null
+                  ? goal.title
+                  : '${goal.title} · 已完成',
+              tint: goal.color.tint(context),
+              seconds: amounts[goal.id]!,
+              denominator: denominator,
+              periodName: periodName,
+              onTap: () => pushSecondaryPage(
+                context,
+                GoalDetailPage(
+                  store: widget.store,
+                  goalId: goal.id,
+                  span: span,
+                  onEditEntry: widget.onEditEntry,
+                ),
+              ),
+            ),
+        _investmentLink(
+          context,
+          title: '未关联目标',
+          tint: Theme.of(context).colorScheme.onSurfaceVariant,
+          seconds: amounts[null] ?? 0,
+          denominator: denominator,
+          periodName: periodName,
+          onTap: () => _showRecords(
+            context,
+            '未关联目标',
+            span,
+            (entry) => widget.store.goalFor(entry) == null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _trend(
+    BuildContext context,
+    TimeSpan span,
+    List<TimeEntry> entries,
+    Map<String, ActivityCategory> categories,
+    DateTime now,
+  ) {
+    final categoryId = categories[_trendCategoryId]?.id;
+    final filtered = categoryId == null
+        ? entries
+        : entries.where((entry) => entry.categoryId == categoryId).toList();
+    final points = [
+      for (final day in span.days.where((day) => !day.start.isAfter(now)))
+        (day, day.total(filtered)),
+    ];
+    final maximum = points.fold<double>(
+      3600,
+      (limit, point) => math.max(limit, point.$2),
+    );
+    final colors = Theme.of(context).colorScheme;
+    final l10n = MaterialLocalizations.of(context);
+    void open(TimeSpan day) => _showRecords(
+      context,
+      shortDate(day.start),
+      day,
+      (entry) => categoryId == null || entry.categoryId == categoryId,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _title(context, '每日趋势'),
+            prism.PopupAnchor(
+              bare: true,
+              targetBuilder: (open) => prism.PressSurface(
+                fill: const Color(0x00000000),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 14,
+                ),
+                onPressed: open,
+                child: Text(
+                  '${categories[categoryId]?.title ?? '全部分类'} ▾',
+                  style: _muted(context),
+                ),
+              ),
+              popupBuilder: (_) => prism.PopupMenu(
+                items: [
+                  prism.PopupMenuItem(
+                    label: '全部分类',
+                    checked: categoryId == null,
+                    onPressed: () => setState(() => _trendCategoryId = null),
+                  ),
+                  for (final category in categories.values)
+                    prism.PopupMenuItem(
+                      label: category.title,
+                      checked: categoryId == category.id,
+                      onPressed: () =>
+                          setState(() => _trendCategoryId = category.id),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (points.every((point) => point.$2 == 0))
+          Text('此范围没有匹配记录', style: _muted(context))
+        else ...[
+          Text('上限 ${durationLabel(maximum)}', style: _muted(context)),
+          SingleChildScrollView(
+            key: PageStorageKey(('reflection-trend', _period.key(_anchor))),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (day, seconds) in points)
+                  Tooltip(
+                    message:
+                        '${shortDate(day.start)} · ${durationLabel(seconds)}',
+                    excludeFromSemantics: true,
+                    child: Semantics(
+                      button: true,
+                      label:
+                          '${shortDate(day.start)}，${durationLabel(seconds)}',
+                      onTap: () => open(day),
+                      excludeSemantics: true,
+                      child: SizedBox(
+                        width: 48,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => open(day),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Column(
+                              spacing: 6,
+                              children: [
+                                SizedBox(
+                                  height: 82,
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: Container(
+                                      width: 22,
+                                      height: seconds == 0
+                                          ? 1
+                                          : math.max(1, 82 * seconds / maximum),
+                                      decoration: BoxDecoration(
+                                        color: seconds == 0
+                                            ? colors.outlineVariant
+                                            : colors.primary,
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(4),
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    l10n.formatDecimal(day.start.day),
+                                    style: _muted(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        RiverExpansion(
+          label: '每日明细',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (day, seconds) in points)
+                _StatLink(
+                  title: shortDate(day.start),
+                  detail: durationLabel(seconds),
+                  onTap: () => open(day),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NoteDraft {
+  _NoteDraft(this.text);
+  final String text;
+  bool failed = false;
+}
+
+class _NoteEditor extends StatefulWidget {
+  const _NoteEditor({
+    super.key,
+    required this.text,
+    required this.failed,
+    required this.saving,
+    required this.onChanged,
+  });
+
+  final String text;
+  final bool failed, saving;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_NoteEditor> createState() => _NoteEditorState();
+}
+
+class _NoteEditorState extends State<_NoteEditor> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        ListenableBuilder(
+          listenable: _focus,
+          builder: (context, _) => Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _title(context, '随手复盘'),
+              if (_focus.hasFocus)
+                TextButton(onPressed: _focus.unfocus, child: const Text('完成'))
+              else if (widget.text.isNotEmpty &&
+                  !widget.failed &&
+                  !widget.saving)
+                Text('已保存', style: _muted(context)),
+            ],
+          ),
+        ),
+        Semantics(
+          label: '随手复盘笔记',
+          child: TextFormField(
+            key: const ValueKey('reflection-note'),
+            initialValue: widget.text,
+            focusNode: _focus,
+            keyboardType: TextInputType.multiline,
+            minLines: 4,
+            maxLines: 12,
+            decoration: const InputDecoration(
+              hintText: '有什么发现？下次想怎么安排？',
+              border: InputBorder.none,
+            ),
+            onChanged: widget.onChanged,
+          ),
+        ),
+        if (widget.failed)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  '尚未保存，请重试',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+              TextButton(
+                onPressed: () => widget.onChanged(widget.text),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+}
+
+typedef _Slice = ({ActivityCategory? category, double seconds});
+
+extension on _Slice {
+  String get title => category?.title ?? '其他记录';
+}
+
+class _ReflectionRing extends StatefulWidget {
+  const _ReflectionRing({
+    required this.slices,
+    required this.denominator,
+    required this.total,
+    required this.periodName,
+    required this.onTap,
+  });
+
+  final List<_Slice> slices;
+  final double denominator, total;
+  final String periodName;
+  final ValueChanged<_Slice> onTap;
+
+  @override
+  State<_ReflectionRing> createState() => _ReflectionRingState();
+}
+
+class _ReflectionRingState extends State<_ReflectionRing> {
+  _Slice? _hovered;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = math
+          .min(
+            constraints.maxWidth,
+            192 * MediaQuery.textScalerOf(context).scale(16) / 16,
+          )
+          .clamp(0.0, 270.0);
+      final colors = Theme.of(context).colorScheme;
+      final fractions = [
+        for (final slice in widget.slices) slice.seconds / widget.denominator,
+      ];
+      final index = _hovered == null
+          ? -1
+          : widget.slices.indexWhere(
+              (slice) => slice.category?.id == _hovered!.category?.id,
+            );
+      final selected = index < 0 ? null : widget.slices[index];
+      final categoryColors = [
+        for (final slice in widget.slices) slice.category?.color,
+      ];
+      final showCategoryColors = _canShareRing(categoryColors);
+      _Slice? hit(Offset position) {
+        final offset = position - Offset(size / 2, size / 2);
+        if ((offset.distance - (size / 2 - 8)).abs() > 24) return null;
+        final fraction =
+            ((math.atan2(offset.dy, offset.dx) / (2 * math.pi) + 1.25) % 1);
+        var end = 0.0;
+        for (var i = 0; i < fractions.length; i++) {
+          end += fractions[i];
+          if (fraction < end) return widget.slices[i];
+        }
+        return null;
+      }
+
+      return Center(
+        child: MouseRegion(
+          onHover: (event) {
+            final slice = hit(event.localPosition);
+            if (_hovered != slice) setState(() => _hovered = slice);
+          },
+          onExit: (_) => setState(() => _hovered = null),
+          cursor: index < 0 ? MouseCursor.defer : SystemMouseCursors.click,
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            onTapUp: (details) {
+              final slice = hit(details.localPosition);
+              if (slice != null) widget.onTap(slice);
+            },
+            child: CustomPaint(
+              key: const ValueKey('reflection-ring'),
+              painter: _RingPainter(
+                fractions,
+                colors.surfaceContainerHighest,
+                [
+                  for (final color in categoryColors)
+                    if (showCategoryColors)
+                      color?._ringTint(context) ?? colors.onSurfaceVariant
+                    else
+                      RiverColor.mint._ringTint(context),
+                ],
+                index,
+                selected?.category?.color._ringTint(context) ??
+                    colors.onSurfaceVariant,
+              ),
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(30),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          SizedBox(
+                            width: math.max(0, size - 60),
+                            child: Text(
+                              index == -1 ? '已记录' : selected!.title,
+                              style: _muted(context),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text(
+                            durationLabel(
+                              index == -1 ? widget.total : selected!.seconds,
+                            ),
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                            textAlign: TextAlign.center,
+                          ),
+                          Text(
+                            '占${widget.periodName} ${_percent(index == -1 ? widget.total : selected!.seconds, widget.denominator)}',
+                            style: _muted(context),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter(
+    this.fractions,
+    this.track,
+    this.mark,
+    this.selected,
+    this.highlight,
+  );
+
+  final List<double> fractions;
+  final List<Color> mark;
+  final Color track, highlight;
+  final int selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const circle = 2 * math.pi;
+    final radius = size.shortestSide / 2 - 8;
+    if (radius <= 0) return;
+    final center = size.center(Offset.zero);
+    final bounds = Rect.fromCircle(center: center, radius: radius);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 16
+      ..color = track;
+    canvas.drawCircle(center, radius, paint);
+    var start = 0.0;
+    for (var i = 0; i < fractions.length && start < circle; i++) {
+      final sweep = math.min(circle - start, circle * fractions[i]);
+      final gap = fractions.length == 1 ? 0.0 : math.min(1 / radius, sweep / 4);
+      paint.color = i == selected
+          ? highlight
+          : selected == -1
+          ? mark[i]
+          : Color.lerp(track, mark[i], .35)!;
+      canvas.drawArc(
+        bounds,
+        start - math.pi / 2 + gap,
+        sweep - 2 * gap,
+        false,
+        paint,
+      );
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      selected != oldDelegate.selected ||
+      track != oldDelegate.track ||
+      highlight != oldDelegate.highlight ||
+      !listEquals(mark, oldDelegate.mark) ||
+      !listEquals(fractions, oldDelegate.fractions);
+}
+
+// Contrast-checked shades of Palette.swift's chart inks, in RiverColor order.
+extension on RiverColor {
+  Color _ringTint(BuildContext context) => riverTone(
+    context,
+    const [
+      0x276A9D,
+      0x9569D5,
+      0xBC793A,
+      0x209D83,
+      0xA44E72,
+      0x506E29,
+      0x4A5190,
+      0xBB5957,
+      0xB88A27,
+      0x249EAF,
+    ][index],
+    const [
+      0x3898E0,
+      0x8E64CA,
+      0xB07137,
+      0x1D8B74,
+      0xDB6898,
+      0x7EAF42,
+      0x6771C7,
+      0xBB5957,
+      0x987120,
+      0x26A6B8,
+    ][index],
+  );
+}
+
+bool _canShareRing(List<RiverColor?> colors) {
+  // Users can reuse colors; unvalidated pairs fall back to one ink and a labeled legend.
+  const compatible = [
+    0x1BE,
+    0x3BD,
+    0x27B,
+    0x1F7,
+    0x36F,
+    0x3DF,
+    0x3BC,
+    0x26B,
+    0x27B,
+    0x1F6,
+  ];
+  if (colors.length > 6) return false;
+  var seen = 0;
+  for (final color in colors.whereType<RiverColor>()) {
+    if (seen & ~compatible[color.index] != 0) return false;
+    seen |= 1 << color.index;
+  }
+  return true;
+}
+
+class _ReflectionRecords extends StatelessWidget {
+  const _ReflectionRecords({
+    required this.store,
+    required this.title,
+    required this.span,
+    required this.filter,
+    required this.onEditEntry,
+    this.categoryId,
+    this.denominator,
+    this.periodName,
+  });
+
+  final RiverStore store;
+  final String title;
+  final TimeSpan span;
+  final bool Function(TimeEntry) filter;
+  final ValueChanged<TimeEntry> onEditEntry;
+  final String? categoryId, periodName;
+  final double? denominator;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final entries =
+            store.entries
+                .where((entry) => span.seconds(entry) > 0 && filter(entry))
+                .toList()
+              ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+        final total = span.total(entries);
+        final category = store.categories
+            .where((item) => item.id == categoryId)
+            .firstOrNull;
+        final subcategories = store.subcategories.where(
+          (item) => item.categoryId == categoryId,
+        );
+        final subcategoryIds = subcategories.map((item) => item.id).toSet();
+        Widget subcategory(String name, bool Function(TimeEntry) predicate) =>
+            _investmentLink(
+              context,
+              title: name,
+              tint: category!.color.tint(context),
+              seconds: span.total(entries.where(predicate)),
+              denominator: denominator!,
+              periodName: periodName!,
+              onTap: () => pushSecondaryPage(
+                context,
+                _ReflectionRecords(
+                  store: store,
+                  title: name,
+                  span: span,
+                  filter: (entry) => filter(entry) && predicate(entry),
+                  onEditEntry: onEditEntry,
+                ),
+              ),
+            );
+        bool undivided(TimeEntry entry) =>
+            !subcategoryIds.contains(entry.subcategoryId);
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              itemCount: entries.length + 1,
+              itemBuilder: (context, index) {
+                if (index > 0) {
+                  final entry = entries[index - 1];
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: entryTile(
+                      context,
+                      store,
+                      entry,
+                      span,
+                      () => onEditEntry(entry),
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    _title(context, '已记录 ${durationLabel(total)}'),
+                    if (denominator != null)
+                      Text(
+                        '占$periodName ${_percent(total, denominator!)}',
+                        style: _muted(context),
+                      ),
+                    if (category != null) ...[
+                      for (final item in subcategories)
+                        subcategory(
+                          item.title,
+                          (entry) => entry.subcategoryId == item.id,
+                        ),
+                      if (entries.any(undivided)) subcategory('未细分', undivided),
+                      _title(context, '记录明细'),
+                    ],
+                    if (entries.isEmpty)
+                      Text('此范围没有匹配记录', style: _muted(context)),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+Widget _investmentLink(
+  BuildContext context, {
+  required String title,
+  required Color tint,
+  required double seconds,
+  required double denominator,
+  required String periodName,
+  required VoidCallback onTap,
+}) => _Panel(
+  padding: EdgeInsets.zero,
+  child: _StatLink(
+    title: title,
+    tint: tint,
+    onTap: onTap,
+    detail:
+        '${durationLabel(seconds)} · 占$periodName ${_percent(seconds, denominator)}',
+    progress: (seconds / denominator).clamp(0.0, 1.0),
+  ),
+);
+
+class _StatLink extends StatelessWidget {
+  const _StatLink({
+    required this.title,
+    required this.detail,
+    required this.onTap,
+    this.tint,
+    this.progress,
+  });
+
+  final String title, detail;
+  final Color? tint;
+  final double? progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = tint ?? colors.primary;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(
+          children: [
+            if (tint != null) ...[
+              Icon(Icons.circle, size: 9, color: ink),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleSmall),
+                  Text(detail, style: _muted(context)),
+                  if (progress != null)
+                    ExcludeSemantics(
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        color: ink,
+                        backgroundColor: ink.withValues(alpha: .14),
+                        minHeight: 5,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child, this.padding = const EdgeInsets.all(20)});
+
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surface,
+    borderRadius: BorderRadius.circular(24),
+    child: Padding(padding: padding, child: child),
+  );
+}
+
+String _percent(double value, double denominator) =>
+    '${(value / denominator * 100).toStringAsFixed(1)}%';
+TextStyle? _muted(BuildContext context) =>
+    Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+Widget _title(BuildContext context, String text, {bool large = false}) =>
+    Semantics(
+      header: true,
+      child: Text(
+        text,
+        style:
+            (large
+                    ? Theme.of(context).textTheme.headlineLarge
+                    : Theme.of(context).textTheme.titleMedium)
+                ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    );

@@ -1,0 +1,616 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+enum RiverColor {
+  blue,
+  purple,
+  peach,
+  mint,
+  pink,
+  green,
+  indigo,
+  red,
+  amber,
+  teal,
+}
+
+enum RiverAppearance { system, light, dark }
+
+DateTime _date(Object? value) =>
+    DateTime.fromMillisecondsSinceEpoch(value as int);
+int? _millis(DateTime? date) => date?.millisecondsSinceEpoch;
+final _random = math.Random.secure();
+String _id() {
+  final bytes = List.generate(16, (_) => _random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+typedef _Json = Map<String, Object?>;
+
+class ActivityCategory {
+  const ActivityCategory(this.id, this.title, this.symbol, this.color);
+  final String id, title, symbol;
+  final RiverColor color;
+
+  factory ActivityCategory._fromJson(_Json json) => ActivityCategory(
+    json['id'] as String,
+    json['title'] as String,
+    json['symbol'] as String,
+    RiverColor.values.byName(json['color'] as String),
+  );
+  _Json _toJson() => {
+    'id': id,
+    'title': title,
+    'symbol': symbol,
+    'color': color.name,
+  };
+}
+
+class ActivitySubcategory {
+  const ActivitySubcategory(this.id, this.categoryId, this.title);
+  final String id, categoryId, title;
+
+  factory ActivitySubcategory._fromJson(_Json json) => ActivitySubcategory(
+    json['id'] as String,
+    json['categoryId'] as String,
+    json['title'] as String,
+  );
+  _Json _toJson() => {'id': id, 'categoryId': categoryId, 'title': title};
+}
+
+class TimeEntry {
+  const TimeEntry({
+    required this.id,
+    required this.title,
+    required this.categoryId,
+    this.subcategoryId,
+    this.goalId,
+    required this.startedAt,
+    this.endedAt,
+  });
+  final String id, title, categoryId;
+  final String? subcategoryId, goalId;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+
+  factory TimeEntry._fromJson(_Json json) => TimeEntry(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    categoryId: json['categoryId'] as String,
+    subcategoryId: json['subcategoryId'] as String?,
+    goalId: json['goalId'] as String?,
+    startedAt: _date(json['startedAt']),
+    endedAt: json['endedAt'] == null ? null : _date(json['endedAt']),
+  );
+  _Json _toJson() => {
+    'id': id,
+    'title': title,
+    'categoryId': categoryId,
+    'subcategoryId': subcategoryId,
+    'goalId': goalId,
+    'startedAt': _millis(startedAt),
+    'endedAt': _millis(endedAt),
+  };
+}
+
+class Goal {
+  const Goal({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.dailyTargetMinutes,
+    required this.createdAt,
+    this.completedAt,
+  });
+  final String id, title, subtitle;
+  final RiverColor color;
+  final int dailyTargetMinutes;
+  final DateTime createdAt;
+  final DateTime? completedAt;
+
+  factory Goal._fromJson(_Json json) => Goal(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    subtitle: json['subtitle'] as String,
+    color: RiverColor.values.byName(json['color'] as String),
+    dailyTargetMinutes: json['dailyTargetMinutes'] as int,
+    createdAt: _date(json['createdAt']),
+    completedAt: json['completedAt'] == null
+        ? null
+        : _date(json['completedAt']),
+  );
+  _Json _toJson() => {
+    'id': id,
+    'title': title,
+    'subtitle': subtitle,
+    'color': color.name,
+    'dailyTargetMinutes': dailyTargetMinutes,
+    'createdAt': _millis(createdAt),
+    'completedAt': _millis(completedAt),
+  };
+}
+
+const _defaults = [
+  ('工作', 'laptopcomputer', RiverColor.blue, ['深度工作', '会议', '沟通']),
+  ('学习', 'book.closed', RiverColor.purple, ['阅读', '课程', '练习']),
+  ('休息', 'leaf', RiverColor.mint, ['放松', '放空', '冥想']),
+  ('睡眠', 'moon.zzz', RiverColor.indigo, ['夜间睡眠', '午睡']),
+  ('娱乐', 'gamecontroller', RiverColor.red, ['游戏', '影音', '兴趣']),
+  ('运动', 'figure.run', RiverColor.green, ['散步', '有氧', '力量']),
+  ('社交', 'person.2', RiverColor.pink, ['家人', '朋友', '聚会']),
+  ('饮食', 'fork.knife', RiverColor.amber, ['用餐', '做饭', '茶歇']),
+  ('通勤', 'tram.fill', RiverColor.teal, ['步行', '公共交通', '驾车']),
+  ('生活事务', 'house', RiverColor.peach, ['家务', '购物', '就医']),
+];
+String _defaultId(int i) =>
+    'A1000000-0000-0000-0000-${(i + 1).toString().padLeft(12, '0')}';
+
+class RiverStore extends ChangeNotifier {
+  RiverStore._(this._file, this._now, this._data);
+
+  final File _file;
+  final DateTime Function() _now;
+  _Json _data;
+  final _parsed = <String, List<Object>>{};
+  Future<void> _tail = Future.value();
+
+  static Future<RiverStore> open(File file, {DateTime Function()? now}) async {
+    if (await file.exists()) {
+      final data = jsonDecode(await file.readAsString()) as _Json;
+      if (data['version'] != 1) throw const FormatException('无法读取此版本的记录');
+      final store = RiverStore._(file, now ?? DateTime.now, data);
+      // Reject unreadable snapshots instead of seeding over user data.
+      store.categories;
+      store.subcategories;
+      store.entries;
+      store.goals;
+      store.notes;
+      store.appearance;
+      return store;
+    }
+    return RiverStore._(file, now ?? DateTime.now, {
+      'version': 1,
+      'categories': [
+        for (final (i, item) in _defaults.indexed)
+          ActivityCategory(_defaultId(i), item.$1, item.$2, item.$3)._toJson(),
+      ],
+      'subcategories': [
+        for (final (i, item) in _defaults.indexed)
+          for (final (j, title) in item.$4.indexed)
+            ActivitySubcategory(
+              '${_defaultId(i)}-$j',
+              _defaultId(i),
+              title,
+            )._toJson(),
+      ],
+      'goals': <_Json>[],
+      'entries': <_Json>[],
+      'notes': <String, String>{},
+      'appearance': 'system',
+    });
+  }
+
+  List<T> _rows<T extends Object>(String key, T Function(_Json) parse) =>
+      _parsed.putIfAbsent(
+        key,
+        () =>
+            List<T>.unmodifiable((_data[key] as List).cast<_Json>().map(parse)),
+      ) as List<T>;
+  List<TimeEntry> get entries => _rows('entries', TimeEntry._fromJson);
+  List<ActivityCategory> get categories =>
+      _rows('categories', ActivityCategory._fromJson);
+  List<ActivitySubcategory> get subcategories =>
+      _rows('subcategories', ActivitySubcategory._fromJson);
+  List<Goal> get goals => _rows('goals', Goal._fromJson);
+  Map<String, String> get notes => Map.unmodifiable(_data['notes'] as Map);
+  RiverAppearance get appearance =>
+      RiverAppearance.values.byName(_data['appearance'] as String);
+  TimeEntry? get active => entries.where((e) => e.endedAt == null).firstOrNull;
+
+  ActivityCategory categoryFor(TimeEntry entry) =>
+      categories.where((c) => c.id == entry.categoryId).firstOrNull ??
+      ActivityCategory(entry.categoryId, entry.title, 'house', RiverColor.mint);
+  Goal? goalFor(TimeEntry entry) =>
+      goals.where((g) => g.id == entry.goalId).firstOrNull;
+
+  Future<void> _change(_Json? Function() change) {
+    final result = _tail.then((_) async {
+      final patch = change();
+      if (patch == null) return;
+      final next = {..._data, ...patch};
+      final temp = File('${_file.path}.tmp');
+      await temp.writeAsString(jsonEncode(next), flush: true);
+      await temp.rename(_file.path);
+      _data = next;
+      patch.keys.forEach(_parsed.remove);
+      notifyListeners();
+    });
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  String? entryError({
+    String? id,
+    required String? categoryId,
+    String? subcategoryId,
+    String? goalId,
+    required DateTime start,
+    required DateTime end,
+  }) {
+    if (!categories.any((c) => c.id == categoryId)) return '请选择大类';
+    if (subcategoryId != null &&
+        !subcategories.any(
+          (c) => c.id == subcategoryId && c.categoryId == categoryId,
+        )) {
+      return '请选择该大类下的子类';
+    }
+    if (goalId != null && !goals.any((g) => g.id == goalId)) return '请选择有效的目标';
+    if (!end.isAfter(start)) return '结束时间必须晚于开始时间';
+    final now = _now();
+    if (end.isAfter(now)) return '结束时间不能在未来';
+    final conflict = _conflict(id, start, end, now);
+    if (conflict != null) {
+      return '与“${conflict.title}”（${entryDates(conflict, now)}）重叠';
+    }
+    return null;
+  }
+
+  TimeEntry? _conflict(
+    String? id,
+    DateTime start,
+    DateTime end,
+    DateTime now,
+  ) => entries
+      .where(
+        (e) =>
+            e.id != id &&
+            e.startedAt.isBefore(end) &&
+            (e.endedAt ?? now).isAfter(start),
+      )
+      .firstOrNull;
+
+  Future<void> saveEntry({
+    String? id,
+    required String categoryId,
+    String? subcategoryId,
+    String? goalId,
+    required DateTime start,
+    required DateTime end,
+  }) => _change(() {
+    final error = entryError(
+      id: id,
+      categoryId: categoryId,
+      subcategoryId: subcategoryId,
+      goalId: goalId,
+      start: start,
+      end: end,
+    );
+    if (error != null) throw RiverInputError(error);
+    final category = categories.firstWhere((c) => c.id == categoryId);
+    return _withEntry(
+      TimeEntry(
+        id: id ?? _id(),
+        title: category.title,
+        categoryId: categoryId,
+        subcategoryId: subcategoryId,
+        goalId: goalId,
+        startedAt: start,
+        endedAt: end,
+      ),
+    );
+  });
+
+  Future<void> start(
+    String categoryId, {
+    String? subcategoryId,
+    String? goalId,
+  }) => _change(() {
+    if (active != null) throw const RiverInputError('已有记录正在计时');
+    final category = categories.where((c) => c.id == categoryId).firstOrNull;
+    if (category == null) throw const RiverInputError('请选择大类');
+    if (subcategoryId != null &&
+        !subcategories.any(
+          (c) => c.id == subcategoryId && c.categoryId == categoryId,
+        )) {
+      throw const RiverInputError('请选择该大类下的子类');
+    }
+    if (goalId != null &&
+        !goals.any((g) => g.id == goalId && g.completedAt == null)) {
+      throw const RiverInputError('请选择未完成的目标');
+    }
+    return _withEntry(
+      TimeEntry(
+        id: _id(),
+        title: category.title,
+        categoryId: categoryId,
+        subcategoryId: subcategoryId,
+        goalId: goalId,
+        startedAt: _now(),
+      ),
+    );
+  });
+
+  Future<void> stop(String id, {DateTime? at}) => _change(() {
+    final current = active;
+    if (current == null || current.id != id) return null;
+    final now = _now();
+    var end = at ?? now;
+    if (end.isAfter(now)) end = now;
+    if (!end.isAfter(current.startedAt)) {
+      end = current.startedAt.add(const Duration(milliseconds: 1));
+    }
+    return _withEntry(
+      TimeEntry(
+        id: id,
+        title: current.title,
+        categoryId: current.categoryId,
+        subcategoryId: current.subcategoryId,
+        goalId: current.goalId,
+        startedAt: current.startedAt,
+        endedAt: end,
+      ),
+    );
+  });
+
+  _Json _withEntry(TimeEntry entry) => {
+    'entries': [
+      entry._toJson(),
+      ...entries.where((e) => e.id != entry.id).map((e) => e._toJson()),
+    ],
+  };
+
+  Future<void> addCategory(String name, String symbol, RiverColor color) =>
+      _change(() {
+        final title = name.trim();
+        if (title.isEmpty) throw const RiverInputError('请输入分类名称');
+        if (categories.any(
+          (c) => c.title.toLowerCase() == title.toLowerCase(),
+        )) {
+          throw const RiverInputError('已有同名分类');
+        }
+        return {
+          'categories': [
+            ...categories.map((c) => c._toJson()),
+            ActivityCategory(_id(), title, symbol, color)._toJson(),
+          ],
+        };
+      });
+
+  Future<void> addSubcategory(String categoryId, String name) => _change(() {
+    final title = name.trim();
+    if (title.isEmpty || !categories.any((c) => c.id == categoryId)) {
+      throw const RiverInputError('请输入子类名称并选择大类');
+    }
+    if (subcategories.any(
+      (c) =>
+          c.categoryId == categoryId &&
+          c.title.toLowerCase() == title.toLowerCase(),
+    )) {
+      throw const RiverInputError('已有同名子类');
+    }
+    return {
+      'subcategories': [
+        ...subcategories.map((c) => c._toJson()),
+        ActivitySubcategory(_id(), categoryId, title)._toJson(),
+      ],
+    };
+  });
+
+  Future<void> saveGoal({
+    String? id,
+    required String title,
+    required String subtitle,
+    required RiverColor color,
+    required int dailyTargetMinutes,
+  }) => _change(() {
+    final name = title.trim();
+    if (name.isEmpty || dailyTargetMinutes < 1 || dailyTargetMinutes > 1440) {
+      throw const RiverInputError('请输入目标名称，并设置 1–1440 分钟的每日目标');
+    }
+    final previous = goals.where((g) => g.id == id).firstOrNull;
+    final goal = Goal(
+      id: id ?? _id(),
+      title: name,
+      subtitle: subtitle.trim(),
+      color: color,
+      dailyTargetMinutes: dailyTargetMinutes,
+      createdAt: previous?.createdAt ?? _now(),
+      completedAt: previous?.completedAt,
+    );
+    return _withGoal(goal);
+  });
+
+  Future<void> toggleGoal(String id) => _change(() {
+    final goal = goals.firstWhere((g) => g.id == id);
+    return _withGoal(
+      Goal(
+        id: id,
+        title: goal.title,
+        subtitle: goal.subtitle,
+        color: goal.color,
+        dailyTargetMinutes: goal.dailyTargetMinutes,
+        createdAt: goal.createdAt,
+        completedAt: goal.completedAt == null ? _now() : null,
+      ),
+    );
+  });
+
+  _Json _withGoal(Goal goal) => {
+    'goals':
+        ([goal, ...goals.where((g) => g.id != goal.id)]
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt)))
+            .map((g) => g._toJson())
+            .toList(),
+  };
+
+  Future<void> saveNote(String key, String text) => _change(() {
+    final previous = notes;
+    if ((previous[key] ?? '') == text) return null;
+    final next = {...previous};
+    if (text.isEmpty) {
+      next.remove(key);
+    } else {
+      next[key] = text;
+    }
+    return {'notes': next};
+  });
+
+  Future<void> setAppearance(RiverAppearance appearance) =>
+      _change(() => {'appearance': appearance.name});
+}
+
+class RiverInputError implements Exception {
+  const RiverInputError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+DateTime civilDay(DateTime date) {
+  final local = date.toLocal();
+  return DateTime(local.year, local.month, local.day);
+}
+
+String shortDate(DateTime date) => '${date.month}月${date.day}日';
+String yearDate(DateTime date) => '${date.year}年${shortDate(date)}';
+String clockTime(DateTime date) =>
+    '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+String entryDates(TimeEntry entry, DateTime end) {
+  final start = entry.startedAt;
+  final dated = civilDay(start) != civilDay(end);
+  String label(DateTime date) =>
+      '${dated ? '${shortDate(date)} ' : ''}${clockTime(date)}';
+  return '${label(start)} – ${label(end)}';
+}
+
+class TimeSpan {
+  const TimeSpan(this.start, this.end);
+  final DateTime start, end;
+
+  double seconds(TimeEntry entry, {DateTime? runningAt}) {
+    final upper = entry.endedAt ?? runningAt;
+    if (upper == null) return 0;
+    final from = entry.startedAt.isAfter(start) ? entry.startedAt : start;
+    final to = upper.isBefore(end) ? upper : end;
+    return math.max(
+      0,
+      to.difference(from).inMicroseconds / Duration.microsecondsPerSecond,
+    );
+  }
+
+  double total(Iterable<TimeEntry> entries) =>
+      entries.fold(0.0, (sum, entry) => sum + seconds(entry));
+  Iterable<TimeSpan> get days sync* {
+    for (var day = start; day.isBefore(end);) {
+      final next = DateTime(day.year, day.month, day.day + 1);
+      yield TimeSpan(day, next);
+      day = next;
+    }
+  }
+}
+
+enum TimePeriod {
+  day('日'),
+  week('周'),
+  month('月');
+
+  const TimePeriod(this.label);
+  final String label;
+
+  TimeSpan span(DateTime date) {
+    final day = civilDay(date);
+    final start = switch (this) {
+      TimePeriod.day => day,
+      TimePeriod.week => DateTime(
+        day.year,
+        day.month,
+        day.day - day.weekday + 1,
+      ),
+      TimePeriod.month => DateTime(day.year, day.month),
+    };
+    return TimeSpan(start, move(start, 1));
+  }
+
+  DateTime move(DateTime date, int count) {
+    final d = civilDay(date);
+    return switch (this) {
+      TimePeriod.day => DateTime(d.year, d.month, d.day + count),
+      TimePeriod.week => DateTime(d.year, d.month, d.day + 7 * count),
+      TimePeriod.month => DateTime(
+        d.year,
+        d.month + count,
+        math.min(d.day, DateTime(d.year, d.month + count + 1, 0).day),
+      ),
+    };
+  }
+
+  String key(DateTime date) {
+    final d = span(date).start;
+    return '$name:${d.year}-${d.month}-${d.day}';
+  }
+
+  double denominator(DateTime date) =>
+      86400.0 *
+      switch (this) {
+        TimePeriod.day => 1,
+        TimePeriod.week => 7,
+        TimePeriod.month => DateTime(date.year, date.month + 1, 0).day,
+      };
+
+  String caption(DateTime date) {
+    final range = span(date);
+    return switch (this) {
+      TimePeriod.day => yearDate(range.start),
+      TimePeriod.week =>
+        '${shortDate(range.start)} – ${shortDate(TimePeriod.day.move(range.end, -1))}',
+      TimePeriod.month => '${range.start.year}年${range.start.month}月',
+    };
+  }
+}
+
+String durationLabel(num seconds) {
+  final minutes = seconds ~/ 60;
+  if (minutes == 0) return seconds > 0 ? '少于 1 分钟' : '0 分钟';
+  return minutes < 60 ? '$minutes 分钟' : '${minutes ~/ 60} 小时 ${minutes % 60} 分';
+}
+
+String timerLabel(num seconds) {
+  final s = seconds.toInt();
+  final minutes = (s ~/ 60) % 60;
+  final prefix = s >= 3600
+      ? '${s ~/ 3600}:${minutes.toString().padLeft(2, '0')}'
+      : '$minutes';
+  return '$prefix:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+double waterProgress(Iterable<TimeEntry> entries, TimeSpan day, DateTime now) {
+  var lastEnd = day.start;
+  var active = false;
+  for (final entry in entries) {
+    final end = entry.endedAt;
+    if (end == null) {
+      active = true;
+      continue;
+    }
+    if (end.isAfter(lastEnd) && !end.isAfter(day.end)) lastEnd = end;
+  }
+  final idle = !active && civilDay(now) == day.start
+      ? math.max(0, now.difference(lastEnd).inSeconds / 60 - 60)
+      : 0;
+  final visible = math.max(0, day.total(entries) / 60 - idle * .08);
+  const milestones = [0, 15, 45, 90, 180, 360];
+  for (var i = 0; i < 5; i++) {
+    if (visible < milestones[i + 1]) {
+      return i +
+          (visible - milestones[i]) / (milestones[i + 1] - milestones[i]);
+    }
+  }
+  return 5;
+}

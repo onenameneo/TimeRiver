@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Time River</string>
+    <string name="timer_channel">Timer</string>
+    <string name="timer_running">Timer running</string>
+    <string name="timer_stop">Stop</string>
+</resources>
