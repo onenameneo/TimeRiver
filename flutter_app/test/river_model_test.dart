@@ -40,6 +40,70 @@ void main() {
     },
   );
 
+  test(
+    'categories and subcategories can be edited and removed safely',
+    () async {
+      final work = store.categories.first;
+      final sub = store.subcategories.firstWhere(
+        (s) => s.categoryId == work.id,
+      );
+      await store.saveEntry(
+        categoryId: work.id,
+        subcategoryId: sub.id,
+        start: now.subtract(const Duration(minutes: 30)),
+        end: now,
+      );
+
+      await store.updateCategory(
+        work.id,
+        name: '职业',
+        symbol: 'briefcase',
+        color: RiverColor.teal,
+      );
+      expect(store.categories.firstWhere((c) => c.id == work.id).title, '职业');
+      expect(store.entries.single.title, '职业');
+
+      await store.updateSubcategory(sub.id, '专注');
+      expect(store.subcategories.firstWhere((s) => s.id == sub.id).title, '专注');
+
+      await expectLater(
+        store.updateCategory(
+          work.id,
+          name: store.categories[1].title,
+          symbol: 'briefcase',
+          color: RiverColor.teal,
+        ),
+        throwsA(isA<RiverInputError>()),
+      );
+      await expectLater(
+        store.deleteCategory(work.id),
+        throwsA(isA<RiverInputError>()),
+      );
+      await expectLater(
+        store.deleteSubcategory(sub.id),
+        throwsA(isA<RiverInputError>()),
+      );
+
+      final unused = store.categories.firstWhere((c) => c.id != work.id);
+      await store.deleteCategory(unused.id);
+      expect(store.categories.any((c) => c.id == unused.id), isFalse);
+      expect(
+        store.subcategories.any((s) => s.categoryId == unused.id),
+        isFalse,
+      );
+    },
+  );
+
+  test('the last category cannot be deleted', () async {
+    while (store.categories.length > 1) {
+      await store.deleteCategory(store.categories.last.id);
+    }
+    await expectLater(
+      store.deleteCategory(store.categories.single.id),
+      throwsA(isA<RiverInputError>()),
+    );
+  });
+
   test('one active timer survives restart and stale stop is ignored', () async {
     final work = store.categories.first;
     await store.start(work.id);
@@ -76,6 +140,8 @@ void main() {
           dailyTargetMinutes: 120,
         ),
         store.setAppearance(RiverAppearance.dark),
+        store.setThemeColor(RiverColor.purple),
+        store.setGlass(RiverGlass.ultra),
       ]);
       final goal = store.goals.single;
       await store.addSubcategory(store.categories.last.id, '小说');
@@ -87,6 +153,8 @@ void main() {
       expect(restored.subcategories.last.title, '小说');
       expect(restored.goals.single.completedAt, now);
       expect(restored.appearance, RiverAppearance.dark);
+      expect(restored.themeColor, RiverColor.purple);
+      expect(restored.glass, RiverGlass.ultra);
     },
   );
 
@@ -98,6 +166,8 @@ void main() {
       final old = await RiverStore.open(file);
       addTearDown(old.dispose);
       expect(old.language, RiverLanguage.system);
+      expect(old.themeColor, RiverColor.mint);
+      expect(old.glass, RiverGlass.standard);
       await old.setLanguage(RiverLanguage.simplifiedChinese);
       await Future.wait([
         old.setAppearance(RiverAppearance.dark),

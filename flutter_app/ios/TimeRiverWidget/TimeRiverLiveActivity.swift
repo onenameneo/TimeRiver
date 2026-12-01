@@ -2,7 +2,7 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-// Mirrors the original widget; Runner’s Stop action must carry the entry ID.
+// Runner’s Stop action must carry the entry ID.
 /// 计时由系统推进，App 进入后台后仍持续更新。
 struct TimeRiverLiveActivity: Widget {
     var body: some WidgetConfiguration {

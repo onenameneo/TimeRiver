@@ -1,12 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
-import 'package:prism_ui/segmented_control.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
-import 'package:prism_ui/surface.dart' as prism;
 
 import 'goals.dart';
 import 'river_model.dart';
@@ -17,13 +16,11 @@ class InsightsPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.onEditEntry,
-    this.onSettings,
     this.bottom = 120,
   });
 
   final RiverStore store;
   final ValueChanged<TimeEntry> onEditEntry;
-  final VoidCallback? onSettings;
   final double bottom;
 
   @override
@@ -69,10 +66,11 @@ class _InsightsPageState extends State<InsightsPage> {
       final noteKey = _period.key(_anchor);
       final draft = _drafts[noteKey];
       final note = draft?.text ?? store.notes[noteKey] ?? '';
+      final gutter = riverPageGutter(context);
       return SingleChildScrollView(
         key: const PageStorageKey('insights'),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.fromLTRB(20, 20, 20, widget.bottom),
+        padding: EdgeInsets.fromLTRB(gutter, 10, gutter, widget.bottom),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1200),
@@ -83,20 +81,9 @@ class _InsightsPageState extends State<InsightsPage> {
                     MediaQuery.textScalerOf(context).scale(16) < 21;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 20,
+                  spacing: 12,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(child: _title(context, '复盘', large: true)),
-                        if (widget.onSettings case final open?)
-                          riverIconButton(
-                            context,
-                            icon: Icons.settings_outlined,
-                            label: '设置',
-                            onPressed: open,
-                          ),
-                      ],
-                    ),
+                    _title(context, '复盘', large: true),
                     SizedBox(
                       width: wide ? 420 : double.infinity,
                       child: Column(
@@ -118,7 +105,7 @@ class _InsightsPageState extends State<InsightsPage> {
                                   setState(() => _period = values.single),
                             )
                           else
-                            prism.SegmentedControl<TimePeriod>(
+                            RiverSegmentedControl<TimePeriod>(
                               segments: [
                                 for (final item in TimePeriod.values)
                                   (item, item.label),
@@ -127,41 +114,49 @@ class _InsightsPageState extends State<InsightsPage> {
                               onChanged: (item) =>
                                   setState(() => _period = item),
                             ),
-                          Row(
-                            children: [
-                              IconButton(
-                                tooltip: '上一个周期',
-                                icon: const Icon(Icons.chevron_left_rounded),
-                                onPressed: () => setState(
-                                  () => _anchor = _period.move(_anchor, -1),
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: Theme.of(context).colorScheme.surface,
+                              shape: prism.AppShape.md,
+                            ),
+                            child: Row(
+                              children: [
+                                prism.IconButton(
+                                  tooltip: '上一个周期',
+                                  icon: const Icon(Icons.chevron_left_rounded),
+                                  onPressed: () => setState(
+                                    () => _anchor = _period.move(_anchor, -1),
+                                  ),
                                 ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  _period.caption(_anchor),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleSmall,
+                                Expanded(
+                                  child: Text(
+                                    _period.caption(_anchor),
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall,
+                                  ),
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: '下一个周期',
-                                icon: const Icon(Icons.chevron_right_rounded),
-                                onPressed: past
-                                    ? () => setState(() {
-                                        final next = _period.move(_anchor, 1);
-                                        _anchor = next.isAfter(now)
-                                            ? now
-                                            : next;
-                                      })
-                                    : null,
-                              ),
-                              if (past)
-                                TextButton(
-                                  onPressed: () =>
-                                      setState(() => _anchor = now),
-                                  child: const Text('当前'),
+                                prism.IconButton(
+                                  tooltip: '下一个周期',
+                                  icon: const Icon(Icons.chevron_right_rounded),
+                                  onPressed: past
+                                      ? () => setState(() {
+                                          final next = _period.move(_anchor, 1);
+                                          _anchor = next.isAfter(now)
+                                              ? now
+                                              : next;
+                                        })
+                                      : null,
                                 ),
-                            ],
+                                if (past)
+                                  prism.TextButton(
+                                    onPressed: () =>
+                                        setState(() => _anchor = now),
+                                    child: const Text('当前'),
+                                  ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -171,7 +166,7 @@ class _InsightsPageState extends State<InsightsPage> {
                       crossAxisAlignment: wide
                           ? CrossAxisAlignment.start
                           : CrossAxisAlignment.stretch,
-                      spacing: 20,
+                      spacing: wide ? 24 : 12,
                       children: [
                         Flexible(
                           flex: wide ? 52 : 0,
@@ -188,10 +183,11 @@ class _InsightsPageState extends State<InsightsPage> {
                           flex: wide ? 48 : 0,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 20,
+                            spacing: 12,
                             children: [
                               if (_period != TimePeriod.day)
-                                _Panel(
+                                RiverCard(
+                                  padding: const EdgeInsets.all(16),
                                   child: _trend(
                                     context,
                                     span,
@@ -201,10 +197,8 @@ class _InsightsPageState extends State<InsightsPage> {
                                   ),
                                 ),
                               if (store.goals.isNotEmpty)
-                                _Panel(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
+                                RiverCard(
+                                  padding: const EdgeInsets.all(16),
                                   child: RiverExpansion(
                                     label: '更多统计',
                                     child: _goalStats(
@@ -320,7 +314,8 @@ class _InsightsPageState extends State<InsightsPage> {
       }
     }
 
-    return _Panel(
+    return RiverCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -336,7 +331,7 @@ class _InsightsPageState extends State<InsightsPage> {
           if (slices.isEmpty)
             Text(
               '还没有已结束的记录，也可以先写下此刻的想法。',
-              style: _muted(context),
+              style: riverMuted(context),
               textAlign: TextAlign.center,
             ),
           if (slices.isNotEmpty)
@@ -360,12 +355,15 @@ class _InsightsPageState extends State<InsightsPage> {
           if (active != null)
             Text(
               '${categories[active.categoryId]?.title ?? active.title}正在计时，停止后计入统计',
-              style: _muted(context),
+              style: riverMuted(context),
             ),
           if (total > denominator)
-            Text('累计记录超过完整周期，环形图最多显示一圈；请查看明细中的重叠记录。', style: _muted(context))
+            Text(
+              '累计记录超过完整周期，环形图最多显示一圈；请查看明细中的重叠记录。',
+              style: riverMuted(context),
+            )
           else if (slices.isNotEmpty)
-            Text('灰色部分未计入统计。', style: _muted(context)),
+            Text('灰色部分未计入统计。', style: riverMuted(context)),
         ],
       ),
     );
@@ -468,44 +466,30 @@ class _InsightsPageState extends State<InsightsPage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _title(context, '每日趋势'),
-            prism.PopupAnchor(
-              bare: true,
-              targetBuilder: (open) => prism.PressSurface(
-                fill: const Color(0x00000000),
-                shape: prism.AppShape.full,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 14,
+            riverPopupButton(
+              context,
+              label: categories[categoryId]?.title ?? '全部分类',
+              items: [
+                prism.PopupMenuItem(
+                  label: '全部分类',
+                  checked: categoryId == null,
+                  onPressed: () => setState(() => _trendCategoryId = null),
                 ),
-                onPressed: open,
-                child: Text(
-                  '${categories[categoryId]?.title ?? '全部分类'} ▾',
-                  style: _muted(context),
-                ),
-              ),
-              popupBuilder: (_) => prism.PopupMenu(
-                items: [
+                for (final category in categories.values)
                   prism.PopupMenuItem(
-                    label: '全部分类',
-                    checked: categoryId == null,
-                    onPressed: () => setState(() => _trendCategoryId = null),
+                    label: category.title,
+                    checked: categoryId == category.id,
+                    onPressed: () =>
+                        setState(() => _trendCategoryId = category.id),
                   ),
-                  for (final category in categories.values)
-                    prism.PopupMenuItem(
-                      label: category.title,
-                      checked: categoryId == category.id,
-                      onPressed: () =>
-                          setState(() => _trendCategoryId = category.id),
-                    ),
-                ],
-              ),
+              ],
             ),
           ],
         ),
         if (points.every((point) => point.$2 == 0))
-          Text('此范围没有匹配记录', style: _muted(context))
+          Text('此范围没有匹配记录', style: riverMuted(context))
         else ...[
-          Text('上限 ${durationLabel(maximum)}', style: _muted(context)),
+          Text('上限 ${durationLabel(maximum)}', style: riverMuted(context)),
           SingleChildScrollView(
             key: PageStorageKey(('reflection-trend', _period.key(_anchor))),
             scrollDirection: Axis.horizontal,
@@ -558,7 +542,7 @@ class _InsightsPageState extends State<InsightsPage> {
                                   fit: BoxFit.scaleDown,
                                   child: Text(
                                     l10n.formatDecimal(day.start.day),
-                                    style: _muted(context),
+                                    style: riverMuted(context),
                                   ),
                                 ),
                               ],
@@ -624,7 +608,8 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => _Panel(
+  Widget build(BuildContext context) => RiverCard(
+    padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -637,11 +622,14 @@ class _NoteEditorState extends State<_NoteEditor> {
             children: [
               _title(context, '随手复盘'),
               if (_focus.hasFocus)
-                TextButton(onPressed: _focus.unfocus, child: const Text('完成'))
+                prism.TextButton(
+                  onPressed: _focus.unfocus,
+                  child: const Text('完成'),
+                )
               else if (widget.text.isNotEmpty &&
                   !widget.failed &&
                   !widget.saving)
-                Text('已保存', style: _muted(context)),
+                Text('已保存', style: riverMuted(context)),
             ],
           ),
         ),
@@ -654,9 +642,18 @@ class _NoteEditorState extends State<_NoteEditor> {
             keyboardType: TextInputType.multiline,
             minLines: 4,
             maxLines: 12,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: '有什么发现？下次想怎么安排？',
-              border: InputBorder.none,
+              enabledBorder: const OutlineInputBorder(
+                borderRadius: prism.AppRadius.md,
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: prism.AppRadius.md,
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
             ),
             onChanged: widget.onChanged,
           ),
@@ -673,7 +670,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-              TextButton(
+              prism.TextButton(
                 onPressed: () => widget.onChanged(widget.text),
                 child: const Text('重试'),
               ),
@@ -714,12 +711,9 @@ class _ReflectionRingState extends State<_ReflectionRing> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final size = math
-          .min(
-            constraints.maxWidth,
-            192 * MediaQuery.textScalerOf(context).scale(16) / 16,
-          )
-          .clamp(0.0, 270.0);
+      final size = math.min(constraints.maxWidth, 232.0);
+      final separateReadout =
+          size < 200 || MediaQuery.textScalerOf(context).scale(16) > 21;
       final colors = Theme.of(context).colorScheme;
       final fractions = [
         for (final slice in widget.slices) slice.seconds / widget.denominator,
@@ -747,7 +741,35 @@ class _ReflectionRingState extends State<_ReflectionRing> {
         return null;
       }
 
-      return Center(
+      final seconds = selected?.seconds ?? widget.total;
+      final readout = Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          SizedBox(
+            width: separateReadout ? double.infinity : size - 60,
+            child: Text(
+              selected?.title ?? '已记录',
+              style: riverMuted(context),
+              textAlign: TextAlign.center,
+              maxLines: separateReadout ? null : 2,
+              overflow: separateReadout ? null : TextOverflow.ellipsis,
+            ),
+          ),
+          Text(
+            durationLabel(seconds),
+            style: riverReadout(context, 32),
+            textAlign: TextAlign.center,
+          ),
+          Text(
+            '占${widget.periodName} ${_percent(seconds, widget.denominator)}',
+            style: riverMuted(context)
+                ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      );
+      final chart = Center(
         child: MouseRegion(
           onHover: (event) {
             final slice = hit(event.localPosition);
@@ -779,48 +801,25 @@ class _ReflectionRingState extends State<_ReflectionRing> {
               ),
               child: SizedBox.square(
                 dimension: size,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(30),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 4,
-                        children: [
-                          SizedBox(
-                            width: math.max(0, size - 60),
-                            child: Text(
-                              index == -1 ? '已记录' : selected!.title,
-                              style: _muted(context),
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                child: separateReadout
+                    ? null
+                    : Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(30),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: readout,
                           ),
-                          Text(
-                            durationLabel(
-                              index == -1 ? widget.total : selected!.seconds,
-                            ),
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                            textAlign: TextAlign.center,
-                          ),
-                          Text(
-                            '占${widget.periodName} ${_percent(index == -1 ? widget.total : selected!.seconds, widget.denominator)}',
-                            style: _muted(context),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
             ),
           ),
         ),
       );
+      return separateReadout
+          ? Column(spacing: 12, children: [readout, chart])
+          : chart;
     },
   );
 }
@@ -880,7 +879,7 @@ class _RingPainter extends CustomPainter {
       !listEquals(fractions, oldDelegate.fractions);
 }
 
-// Contrast-checked shades of Palette.swift's chart inks, in RiverColor order.
+// Contrast-checked chart ring inks, in RiverColor order.
 extension on RiverColor {
   Color _ringTint(BuildContext context) => riverTone(
     context,
@@ -955,9 +954,9 @@ class _ReflectionRecords extends StatelessWidget {
   final double? denominator;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: ListenableBuilder(
+  Widget build(BuildContext context) => RiverPage(
+    title: title,
+    child: ListenableBuilder(
       listenable: store,
       builder: (context, _) {
         final entries =
@@ -994,50 +993,87 @@ class _ReflectionRecords extends StatelessWidget {
             );
         bool undivided(TimeEntry entry) =>
             !subcategoryIds.contains(entry.subcategoryId);
+        final gutter = riverPageGutter(context);
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              itemCount: entries.length + 1,
-              itemBuilder: (context, index) {
-                if (index > 0) {
-                  final entry = entries[index - 1];
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: entryTile(
-                      context,
-                      store,
-                      entry,
-                      span,
-                      () => onEditEntry(entry),
-                    ),
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    _title(context, '已记录 ${durationLabel(total)}'),
-                    if (denominator != null)
-                      Text(
-                        '占$periodName ${_percent(total, denominator!)}',
-                        style: _muted(context),
-                      ),
-                    if (category != null) ...[
-                      for (final item in subcategories)
-                        subcategory(
-                          item.title,
-                          (entry) => entry.subcategoryId == item.id,
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    riverPageTopInset(context),
+                    gutter,
+                    12,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        RiverCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 4,
+                            children: [
+                              Text('已记录', style: riverMuted(context)),
+                              Text(
+                                durationLabel(total),
+                                style: riverReadout(context, 32),
+                              ),
+                              if (denominator != null)
+                                Text(
+                                  '占$periodName ${_percent(total, denominator!)}',
+                                  style: riverMuted(context),
+                                ),
+                              if (entries.isEmpty)
+                                Text('此范围没有匹配记录', style: riverMuted(context)),
+                            ],
+                          ),
                         ),
-                      if (entries.any(undivided)) subcategory('未细分', undivided),
-                      _title(context, '记录明细'),
-                    ],
-                    if (entries.isEmpty)
-                      Text('此范围没有匹配记录', style: _muted(context)),
-                  ],
-                );
-              },
+                        if (category != null) ...[
+                          if (subcategories.isNotEmpty ||
+                              entries.any(undivided))
+                            RiverCard(
+                              padding: const EdgeInsets.all(8),
+                              child: Column(
+                                children: [
+                                  for (final (index, item)
+                                      in subcategories.indexed) ...[
+                                    if (index != 0)
+                                      const Divider(height: 1, indent: 24),
+                                    subcategory(
+                                      item.title,
+                                      (entry) => entry.subcategoryId == item.id,
+                                    ),
+                                  ],
+                                  if (entries.any(undivided)) ...[
+                                    if (subcategories.isNotEmpty)
+                                      const Divider(height: 1, indent: 24),
+                                    subcategory('未细分', undivided),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          _title(context, '记录明细'),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (entries.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+                    sliver: riverRecordSliver(
+                      context,
+                      store: store,
+                      entries: entries,
+                      span: span,
+                      onEdit: onEditEntry,
+                    ),
+                  ),
+              ],
             ),
           ),
         );
@@ -1054,16 +1090,13 @@ Widget _investmentLink(
   required double denominator,
   required String periodName,
   required VoidCallback onTap,
-}) => _Panel(
-  padding: EdgeInsets.zero,
-  child: _StatLink(
-    title: title,
-    tint: tint,
-    onTap: onTap,
-    detail:
-        '${durationLabel(seconds)} · 占$periodName ${_percent(seconds, denominator)}',
-    progress: (seconds / denominator).clamp(0.0, 1.0),
-  ),
+}) => _StatLink(
+  title: title,
+  tint: tint,
+  onTap: onTap,
+  detail:
+      '${durationLabel(seconds)} · 占$periodName ${_percent(seconds, denominator)}',
+  progress: (seconds / denominator).clamp(0.0, 1.0),
 );
 
 class _StatLink extends StatelessWidget {
@@ -1102,8 +1135,8 @@ class _StatLink extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 4,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.titleSmall),
-                  Text(detail, style: _muted(context)),
+                  Text(title, style: riverListTitle(context)),
+                  Text(detail, style: riverListSubtitle(context)),
                   if (progress != null)
                     ExcludeSemantics(
                       child: LinearProgressIndicator(
@@ -1130,34 +1163,10 @@ class _StatLink extends StatelessWidget {
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({required this.child, this.padding = const EdgeInsets.all(20)});
-
-  final Widget child;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) => prism.Surface(
-    color: Theme.of(context).colorScheme.surface,
-    shape: prism.AppShape.xl,
-    child: Padding(padding: padding, child: child),
-  );
-}
-
 String _percent(double value, double denominator) =>
     '${(value / denominator * 100).toStringAsFixed(1)}%';
-TextStyle? _muted(BuildContext context) =>
-    Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
 Widget _title(BuildContext context, String text, {bool large = false}) =>
     Semantics(
       header: true,
-      child: Text(
-        text,
-        style:
-            (large
-                    ? Theme.of(context).textTheme.headlineLarge
-                    : Theme.of(context).textTheme.titleMedium)
-                ?.copyWith(fontWeight: FontWeight.w700),
-      ),
+      child: Text(text, style: riverHeading(context, page: large)),
     );

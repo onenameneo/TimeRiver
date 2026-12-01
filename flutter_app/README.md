@@ -4,26 +4,39 @@
 
 ## 本地开发
 
-已验证的工具链：Flutter 3.47.4 / Dart 3.13.3、Xcode 27.0（iOS）以及 JDK 17 / Android SDK 36（Android）。从本目录运行：
+已验证的工具链：Flutter 3.50.1 / Dart 3.14.0（fvm 固定，见 `.fvmrc`）、Xcode 27.0（iOS），以及 JDK 17 / Android SDK 36 / Gradle 9.5.0 / AGP 9.3.1 / Kotlin 2.4.20（Android）。从本目录运行：
 
 ```sh
-flutter pub get
-flutter devices
-flutter run -d <device-id>
-flutter analyze
-flutter test
+fvm use
+fvm flutter pub get
+fvm flutter devices
+fvm flutter run -d <device-id>
+fvm flutter analyze
+fvm flutter test
 ```
 
 仅构建：
 
 ```sh
-flutter build ios --simulator
-flutter build apk --debug
+fvm flutter build ios --simulator
+fvm flutter build apk --debug
 ```
 
 - iOS：`ios/Runner.xcworkspace` 包含 Runner 和内嵌的 TimeRiverWidget。先用 Flutter 构建以生成 Xcode 所需文件；真机运行时须为两个 target 配置签名。
 - Android：项目保留 `android/gradle/wrapper/gradle-wrapper.properties` 来固定 Gradle 版本，首次用 Flutter 构建时会补齐未入库的 `gradlew`、`gradlew.bat` 和 wrapper JAR，不需要先单独安装 Gradle 或重新生成平台项目。拒绝系统通知权限不影响 App 内计时。
-- `prism_ui 0.1.3` 的总入口在当前 Flutter SDK 下引用了不可见的 `ScrollCacheExtent`；本项目直接导入使用的组件，不需要修改 Flutter SDK 或 pub 缓存。
+- `prism_ui 0.1.3` 按组件导入；Flutter 3.50.1 下其总入口也可编译。Material／Cupertino 组件随 3.50 改用独立的 `material_ui`／`cupertino_ui` 包，不混用两套同名类型。
+
+## README 截图
+
+根目录 README 的截图由集成测试生成：
+
+```sh
+fvm flutter drive --driver=test_driver/integration_test.dart \
+  --target=integration_test/screenshots_test.dart -d <device-id> \
+  --dart-define=SHOT_PREFIX=iphone
+```
+
+截图写入 `screenshots/`（已忽略），挑选后复制到根目录 `docs/images/`。iPad 只需首页时加 `--dart-define=SHOT_FULL=false`。
 
 ## 数据与发布
 

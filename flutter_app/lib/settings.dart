@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:prism_ui/card.dart' as prism;
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/card_surface.dart' as prism show PressLook;
 import 'package:prism_ui/list_row.dart' as prism;
+import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
-import 'package:prism_ui/theme_cross_fade.dart' as prism;
-import 'package:prism_ui/typography.dart' as prism;
 
 import 'goals.dart';
 import 'record_forms.dart';
@@ -12,16 +13,19 @@ import 'river_model.dart';
 import 'river_ui.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.store});
+  const SettingsPage({super.key, required this.store, required this.bottom});
 
   final RiverStore store;
+  final double bottom;
 
   @override
   Widget build(BuildContext context) => RiverPage(
     title: '设置',
+    showBack: false,
     child: ListenableBuilder(
       listenable: store,
       builder: (context, _) => _SettingsList(
+        bottom: bottom,
         children: [
           const _GroupTitle(title: '偏好'),
           _Group(
@@ -29,8 +33,19 @@ class SettingsPage extends StatelessWidget {
               _Row(
                 title: '语言',
                 leading: const Icon(Icons.language_rounded),
-                value: _languageLabel(store.language),
-                onPressed: () => pushSecondaryPage(context, _Language(store)),
+                trailing: riverPopupButton(
+                  context,
+                  label: _languageLabel(store.language),
+                  items: [
+                    for (final mode in RiverLanguage.values)
+                      prism.PopupMenuItem(
+                        label: _languageLabel(mode),
+                        checked: mode == store.language,
+                        onPressed: () =>
+                            _save(context, store.setLanguage(mode)),
+                      ),
+                  ],
+                ),
               ),
               _Row(
                 title: '外观',
@@ -101,37 +116,6 @@ Future<void> _save(BuildContext context, Future<void> change) async {
   }
 }
 
-class _Language extends StatelessWidget {
-  const _Language(this.store);
-  final RiverStore store;
-
-  @override
-  Widget build(BuildContext context) => RiverPage(
-    title: '语言',
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => _SettingsList(
-        children: [
-          _Group(
-            children: [
-              for (final mode in RiverLanguage.values)
-                _Row(
-                  title: _languageLabel(mode),
-                  selected: mode == store.language,
-                  onPressed: () => _save(context, store.setLanguage(mode)),
-                ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Text('当前支持简体中文。系统语言不受支持时使用简体中文。'),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _Appearance extends StatelessWidget {
   const _Appearance(this.store);
   final RiverStore store;
@@ -143,24 +127,23 @@ class _Appearance extends StatelessWidget {
       listenable: store,
       builder: (context, _) => _SettingsList(
         children: [
-          prism.Card(
-            inert: true,
-            shape: prism.AppShape.xxl,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Semantics(
-                image: true,
-                label:
-                    '时间流预览 · ${Theme.of(context).brightness == Brightness.dark ? '深色' : '浅色'}',
-                child: ExcludeSemantics(
-                  child: Center(
-                    child: SizedBox(
-                      width: 152,
-                      height: 224,
-                      child: prism.ThemeCrossFade(
-                        child: _MiniScene(
-                          brightness: Theme.of(context).brightness,
-                        ),
+          RiverCard(
+            padding: const EdgeInsets.all(20),
+            child: Semantics(
+              image: true,
+              label:
+                  '时间流预览 · ${Theme.of(context).brightness == Brightness.dark ? '深色' : '浅色'}',
+              child: ExcludeSemantics(
+                child: Center(
+                  child: SizedBox(
+                    width: 152,
+                    height: 224,
+                    child: ClipRSuperellipse(
+                      key: const ValueKey('appearance-preview'),
+                      borderRadius: prism.AppRadius.xl,
+                      child: _MiniScene(
+                        brightness: Theme.of(context).brightness,
+                        color: store.themeColor,
                       ),
                     ),
                   ),
@@ -175,9 +158,53 @@ class _Appearance extends StatelessWidget {
               for (final mode in RiverAppearance.values)
                 _Row(
                   title: _appearanceLabel(mode),
-                  leading: _Thumbnail(mode),
+                  leading: _Thumbnail(mode, store.themeColor),
                   selected: mode == store.appearance,
                   onPressed: () => _save(context, store.setAppearance(mode)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const _GroupTitle(title: '主题色'),
+          RiverCard(
+            padding: const EdgeInsets.all(10),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const cell = _ThemeColorSwatch.size, minGap = 6.0;
+                final columns = math.max(
+                  1,
+                  ((constraints.maxWidth + minGap) / (cell + minGap)).floor(),
+                );
+                final gap = columns > 1
+                    ? ((constraints.maxWidth - columns * cell) / (columns - 1))
+                          .floorToDouble()
+                    : 0.0;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final color in RiverColor.values)
+                      _ThemeColorSwatch(
+                        key: ValueKey('theme-color-${color.name}'),
+                        color: color,
+                        selected: color == store.themeColor,
+                        onPressed: () =>
+                            _save(context, store.setThemeColor(color)),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 24),
+          const _GroupTitle(title: '液态玻璃'),
+          _Group(
+            children: [
+              for (final mode in RiverGlass.values)
+                _Row(
+                  title: _glassLabel(mode),
+                  selected: mode == store.glass,
+                  onPressed: () => _save(context, store.setGlass(mode)),
                 ),
             ],
           ),
@@ -187,16 +214,28 @@ class _Appearance extends StatelessWidget {
   );
 }
 
+String _glassLabel(RiverGlass mode) => switch (mode) {
+  RiverGlass.none => '关闭',
+  RiverGlass.standard => '标准',
+  RiverGlass.ultra => '极致',
+};
+
 class _SettingsList extends StatelessWidget {
-  const _SettingsList({required this.children});
+  const _SettingsList({required this.children, this.bottom = 24});
   final List<Widget> children;
+  final double bottom;
 
   @override
   Widget build(BuildContext context) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          riverPageGutter(context),
+          riverPageTopInset(context),
+          riverPageGutter(context),
+          bottom,
+        ),
         children: children,
       ),
     ),
@@ -214,9 +253,8 @@ class _GroupTitle extends StatelessWidget {
       header: true,
       child: Text(
         title,
-        style: prism.AppTextStyle.headline
-            .of(context)
-            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: riverHeading(context)
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     ),
   );
@@ -224,22 +262,12 @@ class _GroupTitle extends StatelessWidget {
 
 class _Group extends StatelessWidget {
   const _Group({required this.children});
-  final List<Widget> children;
+  final List<_Row> children;
 
   @override
-  Widget build(BuildContext context) => prism.Card(
-    inert: true,
-    shape: prism.AppShape.xl,
-    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, row) in children.indexed) ...[
-          if (index != 0) const Divider(height: 1, indent: 56, endIndent: 12),
-          row,
-        ],
-      ],
-    ),
+  Widget build(BuildContext context) => RiverGroup(
+    dividerIndent: children.first.leading == null ? 16 : 60,
+    children: children,
   );
 }
 
@@ -249,56 +277,125 @@ class _Row extends StatelessWidget {
     this.leading,
     this.value,
     this.selected,
-    required this.onPressed,
+    this.trailing,
+    this.onPressed,
   });
   final String title;
   final Widget? leading;
   final String? value;
   final bool? selected;
-  final VoidCallback onPressed;
+  final Widget? trailing;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final compact = MediaQuery.textScalerOf(context).scale(16) > 22;
     final current = value == null
         ? null
-        : Text(value!, style: TextStyle(color: colors.onSurfaceVariant));
+        : Text(value!, style: riverMuted(context));
     return Semantics(
       selected: selected,
       child: prism.PressSurface(
-        fill: Colors.transparent,
-        shape: prism.AppShape.lg,
-        minimum: const BoxConstraints(minHeight: 52),
+        fill: riverCurrentSurfaceColor(context),
+        shape: riverGroupRowShape(context),
+        look: prism.PressLook.tint,
         onPressed: onPressed,
         child: prism.ListRow(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minHeight: riverRowHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          horizontalTitleGap: 12,
           leading: leading == null
               ? null
               : ExcludeSemantics(
                   child: SizedBox(width: 32, child: Center(child: leading)),
                 ),
-          title: Text(title, style: TextStyle(color: colors.onSurface)),
+          title: Text(title, style: riverListTitle(context)),
           subtitle: compact ? current : null,
-          trailing: ExcludeSemantics(
-            excluding: current == null || compact,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: [
-                if (!compact && current != null) current,
-                if (selected == null)
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colors.onSurfaceVariant,
-                  )
-                else if (selected!)
-                  Icon(Icons.check_rounded, size: 20, color: colors.primary)
-                else
-                  const SizedBox(width: 20),
-              ],
-            ),
+          trailing:
+              trailing ??
+              ExcludeSemantics(
+                excluding: current == null || compact,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (!compact && current != null) current,
+                    if (selected == null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.onSurfaceVariant,
+                      )
+                    else if (selected!)
+                      Icon(Icons.check_rounded, size: 20, color: colors.primary)
+                    else
+                      const SizedBox(width: 20),
+                  ],
+                ),
+              ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeColorSwatch extends StatelessWidget {
+  const _ThemeColorSwatch({
+    super.key,
+    required this.color,
+    required this.selected,
+    required this.onPressed,
+  });
+  static const double size = 44, dot = 32;
+  final RiverColor color;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = color.tint(context);
+    final check = tint.computeLuminance() > .5
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '主题色 · ${color.label}',
+      child: SizedBox.square(
+        dimension: size,
+        child: prism.PressSurface(
+          fill: Colors.transparent,
+          shape: prism.AppShape.circle,
+          ringStandsOff: selected,
+          selected: selected,
+          childFills: true,
+          tapTarget: const Size(48, 48),
+          onPressed: onPressed,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (selected)
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: prism.AppShape.circle.copyWith(
+                      side: BorderSide(color: tint, width: 2.5),
+                    ),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              SizedBox.square(
+                dimension: dot,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: tint,
+                    shape: prism.AppShape.circle,
+                  ),
+                ),
+              ),
+              if (selected) Icon(Icons.check_rounded, size: 18, color: check),
+            ],
           ),
         ),
       ),
@@ -307,34 +404,46 @@ class _Row extends StatelessWidget {
 }
 
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail(this.mode);
+  const _Thumbnail(this.mode, this.color);
   final RiverAppearance mode;
+  final RiverColor color;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 32,
     height: 28,
     child: switch (mode) {
-      RiverAppearance.system => const Row(
+      RiverAppearance.system => Row(
         children: [
-          Expanded(child: _MiniScene(brightness: Brightness.light)),
-          SizedBox(width: 2),
-          Expanded(child: _MiniScene(brightness: Brightness.dark)),
+          Expanded(
+            child: _MiniScene(brightness: Brightness.light, color: color),
+          ),
+          const SizedBox(width: 2),
+          Expanded(
+            child: _MiniScene(brightness: Brightness.dark, color: color),
+          ),
         ],
       ),
-      RiverAppearance.light => const _MiniScene(brightness: Brightness.light),
-      RiverAppearance.dark => const _MiniScene(brightness: Brightness.dark),
+      RiverAppearance.light => _MiniScene(
+        brightness: Brightness.light,
+        color: color,
+      ),
+      RiverAppearance.dark => _MiniScene(
+        brightness: Brightness.dark,
+        color: color,
+      ),
     },
   );
 }
 
 class _MiniScene extends StatelessWidget {
-  const _MiniScene({required this.brightness});
+  const _MiniScene({required this.brightness, this.color = RiverColor.mint});
   final Brightness brightness;
+  final RiverColor color;
 
   @override
   Widget build(BuildContext context) {
-    final theme = riverTheme(brightness);
+    final theme = riverTheme(brightness, color);
     final c = theme.colorScheme;
     Widget block(
       Color color,
@@ -365,16 +474,9 @@ class _MiniScene extends StatelessWidget {
                     horizontal: 3,
                     vertical: 3,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      line(30, c.onSurface, 7),
-                      Icon(
-                        Icons.settings_outlined,
-                        color: c.onSurface,
-                        size: 10,
-                      ),
-                    ],
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: line(30, c.onSurface, 7),
                   ),
                 ),
                 block(
@@ -409,6 +511,40 @@ class _MiniScene extends StatelessWidget {
                   c.surface,
                   Padding(
                     padding: const EdgeInsets.all(10),
+                    child: Row(
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 5,
+                          children: [
+                            line(26, c.onSurfaceVariant, 3),
+                            line(40, c.onSurface, 6),
+                          ],
+                        ),
+                        const Spacer(),
+                        block(
+                          c.primary,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            child: Icon(
+                              Icons.play_arrow_rounded,
+                              color: c.onPrimary,
+                              size: 13,
+                            ),
+                          ),
+                          shape: prism.AppShape.full,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                block(
+                  c.surface,
+                  Padding(
+                    padding: const EdgeInsets.all(10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 7,
@@ -428,20 +564,6 @@ class _MiniScene extends StatelessWidget {
                   ),
                 ),
                 block(
-                  c.primary,
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        color: c.onPrimary,
-                        size: 13,
-                      ),
-                    ),
-                  ),
-                  shape: prism.AppShape.full,
-                ),
-                block(
                   c.surfaceContainerHighest,
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
@@ -451,6 +573,11 @@ class _MiniScene extends StatelessWidget {
                         Icon(Icons.waves_rounded, color: c.primary, size: 13),
                         Icon(
                           Icons.pie_chart_outline_rounded,
+                          color: c.onSurfaceVariant,
+                          size: 13,
+                        ),
+                        Icon(
+                          Icons.tune_rounded,
                           color: c.onSurfaceVariant,
                           size: 13,
                         ),

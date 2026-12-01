@@ -2,24 +2,21 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:prism_ui/color.dart' as prism show ColorStyle;
+import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/fade_through.dart' as prism show FadeThroughTransition;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 import 'package:prism_ui/liquid_glass.dart' as prism;
 import 'package:prism_ui/navigation_dock.dart' as prism;
-import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
 import 'package:prism_ui/sidebar.dart' as prism;
-import 'package:prism_ui/surface.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 import 'package:prism_ui/view_scope.dart' as prism;
 
-import 'goals.dart';
 import 'insights.dart';
 import 'record_forms.dart';
 import 'river_model.dart';
@@ -29,10 +26,8 @@ import 'settings.dart';
 
 void main() => runApp(const TimeRiverApp());
 
-/// The dock's timer strip (60) plus its gap, kept clear at the foot of a page.
-const _stripRoom = 96.0;
-
-const _stripWidth = 270.0;
+const _stripHeight = 52.0;
+const _stripGap = 8.0;
 
 class TimeRiverApp extends StatefulWidget {
   const TimeRiverApp({super.key, this.store});
@@ -113,8 +108,8 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
             ...GlobalMaterialLocalizations.delegates,
             RiverUiLocalizations.delegate,
           ],
-          theme: riverTheme(Brightness.light),
-          darkTheme: riverTheme(Brightness.dark),
+          theme: riverTheme(Brightness.light, store.themeColor),
+          darkTheme: riverTheme(Brightness.dark, store.themeColor),
           themeAnimationDuration: Duration.zero,
           themeMode: ThemeMode.values[store.appearance.index],
           builder: (context, child) {
@@ -134,7 +129,9 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
                   surfaceContainer: colors.surfaceContainerHighest,
                   outlineVariant: colors.outlineVariant,
                 );
-            final glass = !MediaQuery.highContrastOf(context);
+            final glass =
+                store.glass != RiverGlass.none &&
+                !MediaQuery.highContrastOf(context);
             final size = MediaQuery.sizeOf(context);
             return prism.Theme(
               data: prism.ThemeData(
@@ -146,7 +143,9 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
                 isMobile: !wideLayout(context, size.width),
                 child: prism.LiquidGlassScope(
                   enabled: glass,
-                  quality: prism.LiquidGlassQuality.standard,
+                  quality: store.glass == RiverGlass.ultra
+                      ? prism.LiquidGlassQuality.ultra
+                      : prism.LiquidGlassQuality.standard,
                   child: prism.LiquidGlassHost(enabled: glass, child: child!),
                 ),
               ),
@@ -171,6 +170,9 @@ class _RiverHomeState extends State<_RiverHome>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const _timerChannel = MethodChannel('timeriver/timer');
   final _draft = TimerDraft();
+  // Keeps each page's date, period and scroll when the shell swaps between
+  // the bottom dock and the sidebar at the wide breakpoint.
+  final _contentKey = GlobalKey();
   late final _tabMotion = AnimationController(
     vsync: this,
     value: 1,
@@ -178,7 +180,9 @@ class _RiverHomeState extends State<_RiverHome>
   );
   int _tab = 0;
   bool _foreground = true, _covered = false, _stopping = false;
-  bool _sidebarExpanded = false;
+  // Null names the destinations in a tablet-class window and keeps the icon
+  // rail in short landscape windows; a tap on the toggle decides from then on.
+  bool? _sidebarExpanded;
   Future<void>? _timerSync;
   bool _syncAgain = false;
   (String, String?)? _synced;
@@ -292,16 +296,6 @@ class _RiverHomeState extends State<_RiverHome>
     }
   }
 
-  Future<void> _settings() async {
-    if (_covered) return;
-    setState(() => _covered = true);
-    try {
-      await pushSecondaryPage(context, SettingsPage(store: _store));
-    } finally {
-      if (mounted) setState(() => _covered = false);
-    }
-  }
-
   void _edit(TimeEntry entry) =>
       _form(EntryForm(store: _store, date: entry.startedAt, entry: entry));
 
@@ -335,86 +329,42 @@ class _RiverHomeState extends State<_RiverHome>
     if (!MediaQuery.disableAnimationsOf(context)) _tabMotion.forward(from: 0);
   }
 
-  /// The dock's timer strip: idle it starts, running it shows the clock and
-  /// ends. It sits on every tab, so a running timer is never out of sight.
-  Widget _timerStrip(BuildContext context) {
-    final active = _store.active;
+  Widget _timerStrip(BuildContext context, TimeEntry active) {
     final colors = Theme.of(context).colorScheme;
-    final running = active != null;
-    final icon = running
-        ? CupertinoIcons.stop_circle
-        : CupertinoIcons.play_circle_fill;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
-      child: riverGlass(
-        context,
-        radius: 22,
-        child: prism.PressSurface(
-          fill: const Color(0x00000000),
-          shape: prism.AppShape.all(22),
-          onPressed: _stopping ? null : _record,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                AnimatedSwitcher(
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  transitionBuilder: (child, animation) => ScaleTransition(
-                    scale: animation,
-                    child: FadeTransition(opacity: animation, child: child),
-                  ),
-                  child: Icon(
-                    icon,
-                    key: ValueKey(running),
-                    size: 22,
-                    color: colors.primary,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: running
-                      ? Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _store.categoryFor(active).title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            RiverElapsed(
-                              seconds: (now) => now
-                                  .difference(active.startedAt)
-                                  .inSeconds
-                                  .toDouble(),
-                            ),
-                          ],
-                        )
-                      : Text(
-                          '开始记录',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                ),
-                Text(
-                  _stopping ? '正在保存' : (running ? '结束' : '开始'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: colors.primary,
-                  ),
-                ),
-              ],
+    return RiverGlassButton(
+      glassStyle: prism.LiquidGlassStyle.regular(
+        prism.Theme.of(context).colorScheme,
+      ),
+      fill: colors.surface,
+      radius: 22,
+      minimum: const BoxConstraints(minHeight: _stripHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      onPressed: _stopping ? null : _record,
+      child: Row(
+        spacing: 8,
+        children: [
+          Icon(CupertinoIcons.stop_circle, size: 20, color: colors.primary),
+          Expanded(
+            child: Text(
+              _store.categoryFor(active).title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-        ),
+          RiverElapsed(
+            seconds: (now) =>
+                now.difference(active.startedAt).inSeconds.toDouble(),
+          ),
+          Text(
+            _stopping ? '正在保存' : '结束',
+            semanticsLabel: _stopping ? '正在保存' : '结束并保存',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: colors.primary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -425,6 +375,7 @@ class _RiverHomeState extends State<_RiverHome>
     icon: _store.active == null
         ? CupertinoIcons.play_fill
         : CupertinoIcons.stop_fill,
+    glass: true,
     onPressed: _stopping ? null : _record,
   );
 
@@ -434,43 +385,48 @@ class _RiverHomeState extends State<_RiverHome>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final wide = wideLayout(context, width);
+        final sidebarExpanded =
+            _sidebarExpanded ?? constraints.maxHeight >= 600;
         final theme = Theme.of(context);
         final dock = prism.NavigationDock(
           destinations: _dockItems,
           selectedIndex: _tab,
           onSelected: _select,
         );
-        final bottom = wide
+        final active = _store.active;
+        final showStrip = !wide && _tab != 0 && active != null;
+        final timelineBottom = wide
             ? 24.0
-            : prism.NavigationDock.insetOf(context) + _stripRoom;
+            : prism.NavigationDock.insetOf(context) + 16;
+        final otherBottom =
+            timelineBottom + (showStrip ? _stripHeight + _stripGap : 0);
         final pages = [
           _Timeline(
             store: _store,
             active: _foreground && !_covered && _tab == 0,
-            bottom: bottom,
+            wide: wide,
+            bottom: timelineBottom,
             onManual: (date) => _form(EntryForm(store: _store, date: date)),
             onEdit: _edit,
-            recordButton: wide ? _recordPanelButton(context) : null,
-            onSettings: _settings,
+            recordButton: _recordPanelButton(context),
           ),
-          InsightsPage(
-            store: _store,
-            onEditEntry: _edit,
-            onSettings: _settings,
-            bottom: bottom,
-          ),
+          InsightsPage(store: _store, onEditEntry: _edit, bottom: otherBottom),
+          SettingsPage(store: _store, bottom: otherBottom),
         ];
-        final content = prism.FadeThroughTransition(
-          animation: MediaQuery.disableAnimationsOf(context)
-              ? kAlwaysCompleteAnimation
-              : _tabMotion,
-          secondaryAnimation: kAlwaysDismissedAnimation,
-          child: IndexedStack(
-            index: _tab,
-            children: [
-              for (final (i, page) in pages.indexed)
-                TickerMode(enabled: _foreground && _tab == i, child: page),
-            ],
+        final content = KeyedSubtree(
+          key: _contentKey,
+          child: prism.FadeThroughTransition(
+            animation: MediaQuery.disableAnimationsOf(context)
+                ? kAlwaysCompleteAnimation
+                : _tabMotion,
+            secondaryAnimation: kAlwaysDismissedAnimation,
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                for (final (i, page) in pages.indexed)
+                  TickerMode(enabled: _foreground && _tab == i, child: page),
+              ],
+            ),
           ),
         );
         return DecoratedBox(
@@ -492,12 +448,11 @@ class _RiverHomeState extends State<_RiverHome>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       prism.NavigationSidebar(
-                        expanded: _sidebarExpanded,
+                        expanded: sidebarExpanded,
                         selectedIndex: _tab,
                         onSelected: _select,
-                        onToggle: () => setState(
-                          () => _sidebarExpanded = !_sidebarExpanded,
-                        ),
+                        onToggle: () =>
+                            setState(() => _sidebarExpanded = !sidebarExpanded),
                         destinations: [
                           for (final item in _dockItems)
                             prism.SidebarDestination(
@@ -520,20 +475,29 @@ class _RiverHomeState extends State<_RiverHome>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: _stripWidth,
-                                  ),
-                                  child: MediaQuery.withClampedTextScaling(
-                                    maxScaleFactor: 1.4,
-                                    child: _timerStrip(context),
+                            if (showStrip)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  _stripGap,
+                                ),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 320,
+                                    ),
+                                    child: TickerMode(
+                                      enabled: _foreground,
+                                      child: MediaQuery.withClampedTextScaling(
+                                        maxScaleFactor: 1.4,
+                                        child: _timerStrip(context, active),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
                             dock,
                           ],
                         ),
@@ -564,25 +528,36 @@ const _dockItems = [
       ),
     ]),
   ),
+  prism.NavigationDockDestination(
+    label: '设置',
+    glyph: glyph.Glyph([
+      glyph.GlyphPath(
+        'M4 6 H8 M12 6 H20 M4 12 H12 M16 12 H20 M4 18 H8 M12 18 H20',
+      ),
+      glyph.GlyphCircle(10, 6, 2),
+      glyph.GlyphCircle(14, 12, 2),
+      glyph.GlyphCircle(10, 18, 2),
+    ]),
+  ),
 ];
 
 class _Timeline extends StatefulWidget {
   const _Timeline({
     required this.store,
     required this.active,
+    required this.wide,
     required this.bottom,
     required this.onManual,
     required this.onEdit,
     required this.recordButton,
-    required this.onSettings,
   });
   final RiverStore store;
   final bool active;
+  final bool wide;
   final double bottom;
   final ValueChanged<DateTime> onManual;
   final ValueChanged<TimeEntry> onEdit;
-  final Widget? recordButton;
-  final VoidCallback onSettings;
+  final Widget recordButton;
 
   @override
   State<_Timeline> createState() => _TimelineState();
@@ -654,22 +629,34 @@ class _TimelineState extends State<_Timeline> {
             )
             .toList()
           ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
-    final active = dayEntries.where((e) => e.endedAt == null).firstOrNull;
+    final dayActive = dayEntries.where((e) => e.endedAt == null).firstOrNull;
+    final active = store.active;
     final total = span.total(entries);
+    final todayTotal = isToday
+        ? total
+        : TimePeriod.day.span(today).total(entries);
     final progress = waterProgress(entries, span, now);
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
+    final colors = Theme.of(context).colorScheme;
     final recordButton = widget.recordButton;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = recordButton != null;
-        final width = math.min(1200.0, constraints.maxWidth - 40);
-        // Hug the diorama: the island draws 0.804 as tall as it is wide, so a
-        // taller box only adds empty air above and below it.
+        final wide = widget.wide;
+        final gutter = riverPageGutter(context);
+        final width = math.min(
+          1200.0,
+          math.max(1.0, constraints.maxWidth - 2 * gutter),
+        );
         final height = wide
-            ? math.min(520.0, width * .48)
-            : math.min(constraints.maxHeight * .42, width * .86);
+            ? math.min(440.0, width * .38)
+            : math.min(
+                232.0,
+                math.min(
+                  constraints.maxHeight * (largeText ? .22 : .30),
+                  width * .72,
+                ),
+              );
         final hero = SizedBox(
           height: height,
           child: ListenableBuilder(
@@ -705,171 +692,160 @@ class _TimelineState extends State<_Timeline> {
             },
           ),
         );
-        final summary = Column(
+        final readoutStyle = riverReadout(context, active == null ? 24 : 40);
+        final readout = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
           children: [
             Text(
-              '已记录',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.onSurfaceVariant,
+              active == null
+                  ? '今日已记录'
+                  : '计时中 · ${store.categoryFor(active).title}',
+              style: riverMuted(context)?.copyWith(
+                color: active == null
+                    ? colors.onSurfaceVariant
+                    : colors.primary,
               ),
             ),
-            const SizedBox(height: 3),
-            Text(
-              durationLabel(total),
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+            if (active == null)
+              Text(durationLabel(todayTotal), style: readoutStyle)
+            else
+              RiverElapsed(
+                key: ValueKey(active.id),
+                seconds: (now) =>
+                    now.difference(active.startedAt).inSeconds.toDouble(),
+                style: readoutStyle,
               ),
-            ),
           ],
         );
-        final manual = riverButton(
-          context,
-          label: '补记',
-          icon: CupertinoIcons.plus,
-          tonal: true,
-          onPressed: () => widget.onManual(date),
-        );
-        final record = prism.Surface(
-          color: colors.surface,
-          shape: prism.AppShape.xxl,
-          child: Material(
-            type: MaterialType.transparency,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: wide ? 500 : 360),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
+        final timerCard = RiverCard(
+          padding: const EdgeInsets.all(16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Keep enough room for the longer stop label and an hours readout.
+              if (constraints.maxWidth < 308 || largeText) {
+                return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 12,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 30,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: colors.outlineVariant,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                    readout,
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: recordButton,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                spacing: 12,
+                children: [
+                  Expanded(child: readout),
+                  recordButton,
+                ],
+              );
+            },
+          ),
+        );
+        final history = RiverCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        isToday ? '今日记录' : '当日记录',
+                        style: riverHeading(context),
                       ),
                     ),
-                    const SizedBox(height: 15),
-                    if (wide ||
-                        MediaQuery.textScalerOf(context).scale(16) > 24) ...[
-                      summary,
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 12, children: [?recordButton, manual]),
-                    ] else
-                      Row(
-                        children: [
-                          Expanded(child: summary),
-                          const SizedBox(width: 12),
-                          manual,
-                        ],
-                      ),
-                    if (active != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                  ),
+                  riverButton(
+                    context,
+                    label: '补记',
+                    glass: true,
+                    tonal: true,
+                    onPressed: () => widget.onManual(date),
+                  ),
+                ],
+              ),
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.surfaceContainerLow,
+                  shape: prism.AppShape.md,
+                ),
+                child: Row(
+                  children: [
+                    prism.IconButton(
+                      tooltip: '前一天',
+                      onPressed: () => _select(TimePeriod.day.move(date, -1)),
+                      icon: const Icon(CupertinoIcons.chevron_left, size: 16),
+                    ),
+                    Expanded(
+                      child: prism.TextButton(
+                        onPressed: () => _pickDate(date),
                         child: Text(
-                          '${store.categoryFor(active).title}正在计时，停止后计入统计',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                          yearDate(date),
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                    const SizedBox(height: 16),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: theme.scaffoldBackgroundColor,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: '前一天',
-                            onPressed: () =>
-                                _select(TimePeriod.day.move(date, -1)),
-                            icon: const Icon(
-                              CupertinoIcons.chevron_left,
-                              size: 16,
-                            ),
-                          ),
-                          Expanded(
-                            child: TextButton(
-                              onPressed: () => _pickDate(date),
-                              child: Text(
-                                yearDate(date),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                          if (!isToday)
-                            TextButton(
-                              onPressed: () => _select(today),
-                              child: const Text('今天'),
-                            ),
-                          IconButton(
-                            tooltip: '后一天',
-                            onPressed: isToday
-                                ? null
-                                : () => _select(TimePeriod.day.move(date, 1)),
-                            icon: const Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 16,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    if (dayEntries.isEmpty)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 26),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.eco_outlined,
-                                color: colors.primary,
-                                size: 32,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                '留下一点时间',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isToday ? '开始记录，或补记已经做过的事' : '这一天还没有记录，可以补记',
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
+                    if (!isToday)
+                      prism.TextButton(
+                        onPressed: () => _select(today),
+                        child: const Text('今天'),
                       ),
-                    for (final (i, entry) in dayEntries.indexed) ...[
-                      _RevealRow(
-                        index: i,
-                        child: entryTile(
-                          context,
-                          store,
-                          entry,
-                          span,
-                          () => widget.onEdit(entry),
-                        ),
-                      ),
-                      if (i + 1 < dayEntries.length)
-                        const Divider(indent: 56, height: 1),
-                    ],
+                    prism.IconButton(
+                      tooltip: '后一天',
+                      onPressed: isToday
+                          ? null
+                          : () => _select(TimePeriod.day.move(date, 1)),
+                      icon: const Icon(CupertinoIcons.chevron_right, size: 16),
+                    ),
                   ],
                 ),
               ),
-            ),
+              if (!isToday || active != null)
+                Text(
+                  '已记录 ${durationLabel(total)}${dayActive == null ? '' : ' · 停止后计入统计'}',
+                  style: riverMuted(context),
+                ),
+              if (dayEntries.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    '这一天还没有记录',
+                    textAlign: TextAlign.center,
+                    style: riverMuted(context),
+                  ),
+                )
+              else
+                Column(
+                  children: [
+                    for (final (i, entry) in dayEntries.indexed) ...[
+                      if (i != 0) const Divider(indent: 56, height: 1),
+                      entryTile(
+                        context,
+                        store,
+                        entry,
+                        span,
+                        () => widget.onEdit(entry),
+                      ),
+                    ],
+                  ],
+                ),
+            ],
           ),
+        );
+        final records = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [timerCard, history],
         );
         return SingleChildScrollView(
           controller: _scroll,
@@ -877,34 +853,23 @@ class _TimelineState extends State<_Timeline> {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: EdgeInsets.fromLTRB(20, 10, 20, widget.bottom),
+          padding: EdgeInsets.fromLTRB(gutter, 10, gutter, widget.bottom),
           child: Center(
             child: SizedBox(
               width: width,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isToday ? '今天' : shortDate(date),
-                          style: theme.textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      riverIconButton(
-                        context,
-                        icon: Icons.settings_outlined,
-                        label: '设置',
-                        onPressed: widget.onSettings,
-                      ),
-                    ],
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      isToday ? '今天' : shortDate(date),
+                      style: riverHeading(context, page: true),
+                    ),
                   ),
                   Text(
                     '${shortDate(date)} · 星期${'一二三四五六日'[date.weekday - 1]}',
-                    style: TextStyle(color: colors.onSurfaceVariant),
+                    style: riverMuted(context),
                   ),
                   const SizedBox(height: 2),
                   if (wide)
@@ -913,17 +878,12 @@ class _TimelineState extends State<_Timeline> {
                       children: [
                         Expanded(flex: 46, child: hero),
                         const SizedBox(width: 20),
-                        Expanded(flex: 54, child: record),
+                        Expanded(flex: 54, child: records),
                       ],
                     )
                   else ...[
                     hero,
-                    // The record panel sits into the island's foot rather than
-                    // leaving a strip of empty background between them.
-                    Transform.translate(
-                      offset: const Offset(0, -12),
-                      child: record,
-                    ),
+                    records,
                   ],
                 ],
               ),
@@ -931,31 +891,6 @@ class _TimelineState extends State<_Timeline> {
           ),
         );
       },
-    );
-  }
-}
-
-/// Rows rise into place when a day's list appears, staggered so the order reads.
-class _RevealRow extends StatelessWidget {
-  const _RevealRow({required this.index, required this.child});
-  final int index;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context) || index > 8) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 240 + 45 * index),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, 14 * (1 - t)),
-          child: child,
-        ),
-      ),
-      child: child,
     );
   }
 }

@@ -19,6 +19,8 @@ enum RiverColor {
 
 enum RiverAppearance { system, light, dark }
 
+enum RiverGlass { none, standard, ultra }
+
 enum RiverLanguage { system, simplifiedChinese }
 
 DateTime _date(Object? value) =>
@@ -99,6 +101,16 @@ class TimeEntry {
     'startedAt': _millis(startedAt),
     'endedAt': _millis(endedAt),
   };
+
+  TimeEntry withTitle(String title) => TimeEntry(
+    id: id,
+    title: title,
+    categoryId: categoryId,
+    subcategoryId: subcategoryId,
+    goalId: goalId,
+    startedAt: startedAt,
+    endedAt: endedAt,
+  );
 }
 
 class Goal {
@@ -175,6 +187,8 @@ class RiverStore extends ChangeNotifier {
       store.goals;
       store.notes;
       store.appearance;
+      store.themeColor;
+      store.glass;
       store.language;
       return store;
     }
@@ -215,6 +229,10 @@ class RiverStore extends ChangeNotifier {
   Map<String, String> get notes => Map.unmodifiable(_data['notes'] as Map);
   RiverAppearance get appearance =>
       RiverAppearance.values.byName(_data['appearance'] as String);
+  RiverColor get themeColor =>
+      RiverColor.values.byName(_data['themeColor'] as String? ?? 'mint');
+  RiverGlass get glass =>
+      RiverGlass.values.byName(_data['glass'] as String? ?? 'standard');
   RiverLanguage get language =>
       RiverLanguage.values.byName(_data['language'] as String? ?? 'system');
   TimeEntry? get active => entries.where((e) => e.endedAt == null).firstOrNull;
@@ -408,6 +426,92 @@ class RiverStore extends ChangeNotifier {
     };
   });
 
+  Future<void> updateCategory(
+    String id, {
+    required String name,
+    required String symbol,
+    required RiverColor color,
+  }) => _change(() {
+    final previous = categories.where((c) => c.id == id).firstOrNull;
+    final title = name.trim();
+    if (previous == null) throw const RiverInputError('找不到该分类');
+    if (title.isEmpty) throw const RiverInputError('请输入分类名称');
+    if (categories.any(
+      (c) => c.id != id && c.title.toLowerCase() == title.toLowerCase(),
+    )) {
+      throw const RiverInputError('已有同名分类');
+    }
+    return {
+      'categories': [
+        for (final c in categories)
+          (c.id == id ? ActivityCategory(id, title, symbol, color) : c)
+              ._toJson(),
+      ],
+      if (previous.title != title)
+        'entries': [
+          for (final e in entries)
+            (e.categoryId == id ? e.withTitle(title) : e)._toJson(),
+        ],
+    };
+  });
+
+  Future<void> deleteCategory(String id) => _change(() {
+    if (!categories.any((c) => c.id == id)) {
+      throw const RiverInputError('找不到该分类');
+    }
+    if (categories.length <= 1) throw const RiverInputError('至少保留一个分类');
+    if (entries.any((e) => e.categoryId == id)) {
+      throw const RiverInputError('该分类已有记录，不能删除');
+    }
+    return {
+      'categories': [
+        for (final c in categories)
+          if (c.id != id) c._toJson(),
+      ],
+      'subcategories': [
+        for (final s in subcategories)
+          if (s.categoryId != id) s._toJson(),
+      ],
+    };
+  });
+
+  Future<void> updateSubcategory(String id, String name) => _change(() {
+    final previous = subcategories.where((s) => s.id == id).firstOrNull;
+    final title = name.trim();
+    if (previous == null) throw const RiverInputError('找不到该子类');
+    if (title.isEmpty) throw const RiverInputError('请输入子类名称');
+    if (subcategories.any(
+      (s) =>
+          s.categoryId == previous.categoryId &&
+          s.id != id &&
+          s.title.toLowerCase() == title.toLowerCase(),
+    )) {
+      throw const RiverInputError('已有同名子类');
+    }
+    return {
+      'subcategories': [
+        for (final s in subcategories)
+          (s.id == id ? ActivitySubcategory(id, previous.categoryId, title) : s)
+              ._toJson(),
+      ],
+    };
+  });
+
+  Future<void> deleteSubcategory(String id) => _change(() {
+    if (!subcategories.any((s) => s.id == id)) {
+      throw const RiverInputError('找不到该子类');
+    }
+    if (entries.any((e) => e.subcategoryId == id)) {
+      throw const RiverInputError('该子类已有记录，不能删除');
+    }
+    return {
+      'subcategories': [
+        for (final s in subcategories)
+          if (s.id != id) s._toJson(),
+      ],
+    };
+  });
+
   Future<void> saveGoal({
     String? id,
     required String title,
@@ -471,6 +575,12 @@ class RiverStore extends ChangeNotifier {
     () =>
         this.appearance == appearance ? null : {'appearance': appearance.name},
   );
+
+  Future<void> setThemeColor(RiverColor color) =>
+      _change(() => themeColor == color ? null : {'themeColor': color.name});
+
+  Future<void> setGlass(RiverGlass glass) =>
+      _change(() => this.glass == glass ? null : {'glass': glass.name});
 
   Future<void> setLanguage(RiverLanguage language) => _change(
     () => this.language == language ? null : {'language': language.name},

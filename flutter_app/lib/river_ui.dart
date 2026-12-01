@@ -1,28 +1,45 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:prism_ui/card.dart' as prism;
+import 'package:prism_ui/card_surface.dart' as prism show PressLook;
+import 'package:prism_ui/hct/hct.dart' as prism;
 import 'package:prism_ui/l10n.dart' as prism;
+import 'package:prism_ui/inherited.dart' as prism;
+import 'package:prism_ui/item_position.dart' as prism;
 import 'package:prism_ui/list_row.dart' as prism;
 import 'package:prism_ui/liquid_glass.dart' as prism;
 import 'package:prism_ui/metrics.dart' as prism;
+import 'package:prism_ui/motion.dart' as prism;
+import 'package:prism_ui/navigation_dock.dart' as prism show ElasticPress;
+import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/scaffold.dart' as prism;
+import 'package:prism_ui/segmented_control.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
+import 'package:prism_ui/sheet_header.dart' as prism;
 import 'package:prism_ui/surface.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
+import 'package:prism_ui/typography.dart' as prism;
 
 import 'river_model.dart';
 
-Color riverTone(BuildContext context, int light, int dark) => Color(
-  0xff000000 | (Theme.of(context).brightness == Brightness.dark ? dark : light),
-);
+/// Grouped list and form rows share one row height.
+const riverRowHeight = 48.0;
+
+Color riverTone(BuildContext context, int light, int dark) =>
+    riverToneOf(Theme.of(context).brightness, light, dark);
+
+Color riverToneOf(Brightness brightness, int light, int dark) =>
+    Color(0xff000000 | (brightness == Brightness.dark ? dark : light));
 
 extension RiverColorTheme on RiverColor {
-  Color tint(BuildContext context) {
+  Color tint(BuildContext context) => tintOf(Theme.of(context).brightness);
+
+  Color tintOf(Brightness brightness) {
     final (light, dark) = switch (this) {
       RiverColor.blue => (0x2166AD, 0x8DCBFF),
       RiverColor.purple => (0x7951B0, 0xCBB0FF),
@@ -35,43 +52,36 @@ extension RiverColorTheme on RiverColor {
       RiverColor.amber => (0x8B6010, 0xF8CF78),
       RiverColor.teal => (0x0B7184, 0x7CDCE8),
     };
-    return riverTone(context, light, dark);
-  }
-
-  Color chartTint(BuildContext context) {
-    final (light, dark) = switch (this) {
-      RiverColor.blue => (0x3898E0, 0x69BBF5),
-      RiverColor.purple => (0x9569D5, 0xB593F0),
-      RiverColor.peach => (0xEB9749, 0xF6B16E),
-      RiverColor.mint => (0x24AE91, 0x58D2B5),
-      RiverColor.pink => (0xDB6898, 0xF095BA),
-      RiverColor.green => (0x85B845, 0xA9D56B),
-      RiverColor.indigo => (0x727DDD, 0x9DAAF5),
-      RiverColor.red => (0xDC6966, 0xF0938F),
-      RiverColor.amber => (0xD9A22E, 0xEFBE5B),
-      RiverColor.teal => (0x26A6B8, 0x62CCDA),
-    };
-    return riverTone(context, light, dark);
+    return riverToneOf(brightness, light, dark);
   }
 
   String get label =>
       const ['蓝色', '紫色', '暖橙', '薄荷', '粉色', '草绿', '靛蓝', '红色', '琥珀', '青色'][index];
 }
 
-ThemeData riverTheme(Brightness brightness) {
+ThemeData riverTheme(
+  Brightness brightness, [
+  RiverColor themeColor = RiverColor.mint,
+]) {
   final night = brightness == Brightness.dark;
-  Color tone(int light, int dark) => Color(0xff000000 | (night ? dark : light));
+  Color tone(int light, int dark) => riverToneOf(brightness, light, dark);
   final page = tone(0xF5FAFC, 0x101F2B);
+  final surface = tone(0xFFFFFF, 0x192D3B);
+  final primary = themeColor.tintOf(brightness);
   final colors =
-      ColorScheme.fromSeed(
-        seedColor: const Color(0xff087568),
-        brightness: brightness,
-      ).copyWith(
-        primary: tone(0x087568, 0x65DCC3),
-        onPrimary: tone(0xFFFFFF, 0x092E2A),
-        primaryContainer: tone(0xDCF4ED, 0x173F3A),
-        onPrimaryContainer: tone(0x086457, 0x8AE8D2),
-        surface: tone(0xFFFFFF, 0x192D3B),
+      ColorScheme.fromSeed(seedColor: primary, brightness: brightness).copyWith(
+        primary: primary,
+        // A quiet tint of the chosen color, so container roles follow the theme.
+        primaryContainer: Color.alphaBlend(
+          primary.withValues(alpha: .14),
+          surface,
+        ),
+        onPrimaryContainer: Color.lerp(
+          primary,
+          night ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+          .15,
+        ),
+        surface: surface,
         onSurface: tone(0x193448, 0xEEF7FB),
         onSurfaceVariant: tone(0x536B7C, 0xB7CBD7),
         surfaceContainerLow: page,
@@ -90,9 +100,10 @@ ThemeData riverTheme(Brightness brightness) {
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
     ),
+    dividerTheme: DividerThemeData(color: colors.outlineVariant),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colors.surface,
+      fillColor: colors.surfaceContainerLow,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
     ),
   );
@@ -143,15 +154,66 @@ Widget categoryMark(
   );
 }
 
+TextStyle? riverHeading(BuildContext context, {bool page = false}) {
+  final theme = Theme.of(context);
+  return (page ? theme.textTheme.headlineLarge : theme.textTheme.titleMedium)
+      ?.copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w700,
+      );
+}
+
+TextStyle riverReadout(BuildContext context, double size) => TextStyle(
+  color: Theme.of(context).colorScheme.onSurface,
+  fontSize: size,
+  fontWeight: FontWeight.w700,
+  fontFeatures: const [FontFeature.tabularFigures()],
+  height: 1.15,
+);
+
+TextStyle? riverMuted(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+Widget riverPopupButton(
+  BuildContext context, {
+  required String label,
+  required List<prism.PopupMenuItem> items,
+}) => prism.PopupAnchor(
+  bare: true,
+  targetBuilder: (open) => prism.PressSurface(
+    fill: Colors.transparent,
+    shape: prism.AppShape.full,
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+    minimum: const BoxConstraints(minHeight: 48),
+    onPressed: open,
+    child: Text('$label ▾', style: riverMuted(context)),
+  ),
+  popupBuilder: (_) => prism.PopupMenu(items: items),
+);
+
+/// Prism's own list roles: 17 regular for the title, 15 for its subtitle.
+TextStyle riverListTitle(BuildContext context) => prism.AppTextStyle.body
+    .of(context)
+    .copyWith(color: Theme.of(context).colorScheme.onSurface);
+
+TextStyle riverListSubtitle(BuildContext context) => prism
+    .AppTextStyle
+    .subheadline
+    .of(context)
+    .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
 class RiverPage extends StatelessWidget {
   const RiverPage({
     super.key,
     required this.title,
+    this.showBack = true,
     this.actions = const [],
     required this.child,
   });
 
   final String title;
+  final bool showBack;
   final List<Widget> actions;
   final Widget child;
 
@@ -159,67 +221,400 @@ class RiverPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     resizeToAvoidBottomInset: false,
     body: prism.PrismScaffold(
+      // The title and its round controls float over the page on a fading
+      // scrim, so content scrolls under them instead of stopping at a bar.
       bar: PreferredSize(
         preferredSize: const Size.fromHeight(prism.pageToolbarHeight),
-        child: ColoredBox(
-          color: Theme.of(context).scaffoldBackgroundColor,
+        child: prism.FloatingHeader(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           child: prism.AppBar(
-            leading: Center(
-              child: riverIconButton(
-                context,
-                icon: Icons.arrow_back_rounded,
-                label: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: () => Navigator.maybePop(context),
-              ),
-            ),
+            leading: showBack
+                ? Center(
+                    child: riverRoundButton(
+                      context,
+                      icon: Icons.arrow_back_rounded,
+                      label: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      onPressed: () => Navigator.maybePop(context),
+                    ),
+                  )
+                : null,
             title: Text(title),
+            titleTextStyle: riverHeading(context, page: true),
             actions: actions,
           ),
         ),
       ),
-      body: SafeArea(child: child),
+      body: SafeArea(top: false, child: child),
     ),
   );
 }
 
-Widget riverIconButton(
-  BuildContext context, {
-  required IconData icon,
-  required String label,
-  required VoidCallback onPressed,
-}) {
-  final colors = Theme.of(context).colorScheme;
-  return Tooltip(
-    message: label,
-    child: prism.PressSurface(
-      fill: colors.surface,
-      foreground: colors.onSurface,
-      shape: prism.AppShape.full,
-      minimum: const BoxConstraints.tightFor(width: 48, height: 48),
-      onPressed: onPressed,
-      child: Icon(icon, size: 20),
-    ),
-  );
-}
+/// Where a page's scroll starts, clear of the floating title bar.
+double riverPageTopInset(BuildContext context) =>
+    MediaQuery.paddingOf(context).top + 12;
 
-Widget riverGlass(
-  BuildContext context, {
-  required Widget child,
-  double radius = 30,
-}) {
-  final rounding = prism.AppRadius.all(radius);
-  if (!prism.LiquidGlassScope.of(context)) {
+class RiverCard extends StatelessWidget {
+  const RiverCard({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    required this.child,
+  });
+
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  static const radius = prism.AppCorner.xxl;
+  static const shape = prism.AppShape.xxl;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = prism.SurfaceScope.of(context).next;
+    // A sheet starts at the page surface, so its cards take the form step.
+    final inSheet = prism.SheetProvider.of(context) != null;
+    // Cards stay flat, as Prism's are: the surface step and the gaps between
+    // cards carry the hierarchy. Shadows belong to floating layers only.
     return prism.Surface(
-      color: Theme.of(context).colorScheme.surface,
-      shape: prism.AppShape.all(radius),
-      child: child,
+      color: inSheet
+          ? riverSheetCardColor(context)
+          : riverSurfaceColor(context, level),
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: prism.SurfaceScope(
+        level: level,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
     );
   }
-  return prism.LiquidGlass(
-    style: prism.LiquidGlassStyle.regular(prism.Theme.of(context).colorScheme),
-    borderRadius: rounding,
-    child: child,
+}
+
+/// The app's three surface roles, independent of Prism's seeded defaults.
+Color riverSurfaceColor(BuildContext context, prism.SurfaceLevel level) {
+  final colors = Theme.of(context).colorScheme;
+  return switch (level) {
+    prism.SurfaceLevel.page => Theme.of(context).scaffoldBackgroundColor,
+    prism.SurfaceLevel.card => colors.surface,
+    prism.SurfaceLevel.block ||
+    prism.SurfaceLevel.inset => colors.surfaceContainerHighest,
+  };
+}
+
+Color riverCurrentSurfaceColor(BuildContext context) =>
+    riverSurfaceColor(context, prism.SurfaceScope.of(context));
+
+/// A card in a sheet sits one step above the sheet's page surface: white on
+/// the light page, the block tone on the dark sheet, which starts at card level.
+Color riverSheetCardColor(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  return colors.brightness == Brightness.dark
+      ? colors.surfaceContainerHighest
+      : colors.surface;
+}
+
+class RiverGroup extends StatelessWidget {
+  const RiverGroup({
+    super.key,
+    required this.children,
+    this.dividerIndent = 16,
+  });
+
+  final List<Widget> children;
+  final double dividerIndent;
+
+  @override
+  Widget build(BuildContext context) => RiverCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, child) in children.indexed) ...[
+          if (index != 0)
+            Divider(
+              height: 1,
+              indent: dividerIndent,
+              endIndent: 16,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          prism.ItemPositionProvider(
+            position: prism.ItemPosition.get(index, children.length),
+            child: child,
+          ),
+        ],
+      ],
+    ),
   );
+}
+
+/// The row's fill and press follow the group card: only the first and last
+/// rows round the outer corners.
+OutlinedBorder riverGroupRowShape(
+  BuildContext context, {
+  bool hasFollowingContent = false,
+}) {
+  final position = prism.ItemPositionProvider.of(context)?.position;
+  if (position == null) return RiverCard.shape;
+  final top =
+      position == prism.ItemPosition.start ||
+          position == prism.ItemPosition.startAndEnd
+      ? RiverCard.radius
+      : 0.0;
+  final bottom =
+      !hasFollowingContent &&
+          (position == prism.ItemPosition.end ||
+              position == prism.ItemPosition.startAndEnd)
+      ? RiverCard.radius
+      : 0.0;
+  return prism.AppShape.vertical(top: top, bottom: bottom);
+}
+
+/// A 48 round control on Prism's glass, or a solid circle without it.
+Widget riverRoundButton(
+  BuildContext context, {
+  IconData? icon,
+  Widget? child,
+  required String label,
+  required VoidCallback? onPressed,
+  bool prominent = false,
+}) {
+  final colors = prism.Theme.of(context).colorScheme;
+  final enabled = onPressed != null;
+  final foreground = prominent && enabled
+      ? colors.onPrimary
+      : (enabled ? colors.onSurface : colors.onSurfaceVariant);
+  final control = RiverGlassButton(
+    glassStyle: prominent && enabled
+        ? prism.LiquidGlassStyle.tinted(colors, colors.primary)
+        : prism.LiquidGlassStyle.regular(colors),
+    fill: prominent && enabled ? colors.primary : colors.surface,
+    foreground: foreground,
+    minimum: const BoxConstraints.tightFor(width: 48, height: 48),
+    onPressed: onPressed,
+    child: child ?? Icon(icon, size: 24),
+  );
+  return Tooltip(
+    message: label,
+    child: Semantics(
+      button: true,
+      label: label,
+      enabled: enabled,
+      child: control,
+    ),
+  );
+}
+
+class RiverGlassButton extends StatefulWidget {
+  const RiverGlassButton({
+    super.key,
+    required this.glassStyle,
+    required this.fill,
+    this.foreground,
+    this.radius = prism.AppCorner.full,
+    this.padding = EdgeInsets.zero,
+    required this.minimum,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final prism.LiquidGlassStyle? glassStyle;
+  final Color fill;
+  final Color? foreground;
+  final double radius;
+  final EdgeInsets padding;
+  final BoxConstraints minimum;
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  State<RiverGlassButton> createState() => _RiverGlassButtonState();
+}
+
+class _RiverGlassButtonState extends State<RiverGlassButton> {
+  final _states = WidgetStatesController();
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_syncPress);
+  }
+
+  void _syncPress() {
+    final pressed = _states.value.contains(WidgetState.pressed);
+    if (pressed == _pressed) return;
+    // PressSurface can clear its pressed state while rebuilding.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncPress();
+      });
+      return;
+    }
+    setState(() => _pressed = pressed);
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = prism.LiquidGlassScope.of(context) ? widget.glassStyle : null;
+    final elastic = style != null && !MediaQuery.disableAnimationsOf(context);
+    final button = prism.PressSurface(
+      fill: style == null ? widget.fill : Colors.transparent,
+      foreground: widget.foreground,
+      shape: prism.AppShape.all(widget.radius),
+      look: elastic ? prism.PressLook.none : prism.PressLook.tint,
+      minimum: widget.minimum,
+      padding: widget.padding,
+      statesController: _states,
+      onPressed: widget.onPressed,
+      child: widget.child,
+    );
+    if (style == null) return button;
+    final animate = elastic && widget.onPressed != null;
+    return prism.ElasticPress(
+      enabled: animate,
+      child: prism.LiquidGlass(
+        style: style,
+        borderRadius: prism.AppRadius.all(widget.radius),
+        pressed: animate && _pressed,
+        child: button,
+      ),
+    );
+  }
+}
+
+/// Prism's segmented control, laid on a glass pill when glass is on.
+class RiverSegmentedControl<T> extends StatelessWidget {
+  const RiverSegmentedControl({
+    super.key,
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<(T, String)> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  static const _height = 44.0;
+  static const _inset = 4.0;
+  static const _travelMs = 400;
+  static final _travel = prism.SpringCurve(
+    SpringDescription.withDurationAndBounce(
+      duration: const Duration(milliseconds: _travelMs),
+      bounce: 0.15,
+    ),
+    seconds: _travelMs / 1000,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!prism.LiquidGlassScope.of(context)) {
+      return prism.SegmentedControl(
+        segments: segments,
+        value: value,
+        onChanged: onChanged,
+      );
+    }
+    final colors = prism.Theme.of(context).colorScheme;
+    final index = segments.indexWhere((segment) => segment.$1 == value);
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    final duration = Duration(milliseconds: animate ? _travelMs : 0);
+    // The dock's selected platter, so a selection reads the same everywhere.
+    final secondary = prism.Hct.fromInt(colors.secondary.toARGB32());
+    final platter = Color(
+      prism.Hct.from(
+        secondary.hue,
+        secondary.chroma,
+        colors.brightness == Brightness.dark ? 4.0 : 90.0,
+      ).toInt(),
+    ).withValues(alpha: 0.85);
+    return prism.ElasticPress(
+      enabled: animate,
+      child: prism.LiquidGlass(
+        style: prism.LiquidGlassStyle.pill(colors),
+        borderRadius: prism.AppRadius.full,
+        child: SizedBox(
+          height: _height,
+          child: Padding(
+            padding: const EdgeInsets.all(_inset),
+            child: ClipRRect(
+              borderRadius: prism.AppRadius.full,
+              child: Stack(
+                children: [
+                  if (index >= 0)
+                    AnimatedAlign(
+                      duration: duration,
+                      curve: _travel,
+                      alignment: AlignmentDirectional(
+                        segments.length == 1
+                            ? 0
+                            : index * 2 / (segments.length - 1) - 1,
+                        0,
+                      ),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / segments.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: platter,
+                            shape: prism.AppShape.full,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      for (final (option, label) in segments)
+                        Expanded(
+                          child: prism.PressSurface(
+                            fill: const Color(0x00000000),
+                            shape: prism.AppShape.full,
+                            look: option == value
+                                ? prism.PressLook.none
+                                : prism.PressLook.ink,
+                            ringStandsOff: option == value,
+                            selected: option == value,
+                            childFills: true,
+                            // A null onPressed would unfocus the selected one.
+                            onPressed: option == value
+                                ? () {}
+                                : () => onChanged(option),
+                            child: Center(
+                              child: AnimatedDefaultTextStyle(
+                                duration: duration,
+                                style: prism.AppTextStyle.subheadline
+                                    .of(context, emphasized: option == value)
+                                    .copyWith(
+                                      color: option == value
+                                          ? colors.primary
+                                          : colors.onSurfaceVariant,
+                                    ),
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 Widget entryTile(
@@ -246,12 +641,12 @@ Widget entryTile(
       ? RiverElapsed(seconds: (now) => span.seconds(entry, runningAt: now))
       : Text(
           durationLabel(span.seconds(entry)),
-          style: const TextStyle(
+          style: riverListSubtitle(context).copyWith(
             fontWeight: FontWeight.w600,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         );
-  final adaptive = MediaQuery.textScalerOf(context).scale(14) > 21;
+  final adaptive = MediaQuery.textScalerOf(context).scale(15) > 22;
   return prism.PressSurface(
     fill: const Color(0x00000000),
     shape: prism.AppShape.lg,
@@ -262,20 +657,20 @@ Widget entryTile(
       leading: categoryMark(context, category, running: end == null),
       title: Text(
         label,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: riverListTitle(context),
         maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             time,
-            style: TextStyle(
+            style: riverListSubtitle(context).copyWith(
               color: end == null ? colors.primary : colors.onSurfaceVariant,
             ),
           ),
-          if (goal != null)
-            Text(goal.title, style: TextStyle(color: goal.color.tint(context))),
+          if (goal != null) Text(goal.title, style: riverListSubtitle(context)),
           if (adaptive) duration,
         ],
       ),
@@ -284,7 +679,15 @@ Widget entryTile(
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                duration,
+                // A long category title leaves the duration little room.
+                Flexible(
+                  child: DefaultTextStyle.merge(
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    child: duration,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 const Icon(CupertinoIcons.chevron_right, size: 13),
               ],
@@ -293,6 +696,36 @@ Widget entryTile(
   );
 }
 
+Widget riverRecordSliver(
+  BuildContext context, {
+  required RiverStore store,
+  required List<TimeEntry> entries,
+  required TimeSpan? span,
+  required ValueChanged<TimeEntry> onEdit,
+}) => DecoratedSliver(
+  decoration: ShapeDecoration(
+    shape: RiverCard.shape,
+    color: Theme.of(context).colorScheme.surface,
+  ),
+  sliver: SliverPadding(
+    padding: const EdgeInsets.all(12),
+    sliver: SliverList.separated(
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 56),
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        return entryTile(
+          context,
+          store,
+          entry,
+          span ?? TimeSpan(entry.startedAt, entry.endedAt!),
+          () => onEdit(entry),
+        );
+      },
+    ),
+  ),
+);
+
 /// The app's actions, on Prism's press fill and ink.
 Widget riverButton(
   BuildContext context, {
@@ -300,35 +733,66 @@ Widget riverButton(
   IconData? icon,
   required VoidCallback? onPressed,
   bool tonal = false,
+  bool glass = false,
   double minHeight = 48,
 }) {
   final colors = Theme.of(context).colorScheme;
   final enabled = onPressed != null;
+  final useGlass = glass && enabled && prism.LiquidGlassScope.of(context);
   final foreground = enabled
-      ? (tonal ? colors.onPrimaryContainer : colors.onPrimary)
+      ? (tonal
+            ? (useGlass ? colors.onSurface : colors.onPrimaryContainer)
+            : colors.onPrimary)
       : colors.onSurfaceVariant;
-  return prism.PressSurface(
-    fill: enabled
-        ? (tonal ? colors.primaryContainer : colors.primary)
-        : colors.surfaceContainerHighest,
-    shape: prism.AppShape.full,
-    foreground: foreground,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-    minimum: BoxConstraints(minHeight: minHeight),
-    onPressed: onPressed,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        if (icon != null) Icon(icon, size: 17),
-        Text(
+  final fill = enabled
+      ? (tonal ? colors.primaryContainer : colors.primary)
+      : colors.surfaceContainerHighest;
+  final padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 10);
+  final minimum = BoxConstraints(minHeight: minHeight);
+  final content = Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 8,
+    children: [
+      if (icon != null) ExcludeSemantics(child: Icon(icon, size: 17)),
+      Flexible(
+        child: Text(
           label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600, height: 1.15),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: foreground,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            height: 1.15,
+          ),
         ),
-      ],
-    ),
+      ),
+    ],
+  );
+  if (!useGlass) {
+    return prism.PressSurface(
+      fill: fill,
+      shape: prism.AppShape.full,
+      foreground: foreground,
+      padding: padding,
+      minimum: minimum,
+      onPressed: onPressed,
+      child: content,
+    );
+  }
+  final scheme = prism.Theme.of(context).colorScheme;
+  final tint = colors.brightness == Brightness.light
+      ? Color.lerp(colors.primary, Colors.black, .20)!
+      : colors.primary;
+  return RiverGlassButton(
+    glassStyle: tonal
+        ? prism.LiquidGlassStyle.regular(scheme)
+        : prism.LiquidGlassStyle.tinted(scheme, tint),
+    fill: fill,
+    foreground: foreground,
+    padding: padding,
+    minimum: minimum,
+    onPressed: onPressed,
+    child: content,
   );
 }
 
@@ -385,6 +849,9 @@ class _RiverElapsedState extends State<RiverElapsed> {
 bool wideLayout(BuildContext context, double width) =>
     width >= 700 && MediaQuery.textScalerOf(context).scale(16) <= 24;
 
+double riverPageGutter(BuildContext context) =>
+    wideLayout(context, MediaQuery.sizeOf(context).width) ? 24 : 16;
+
 void showSaveError(BuildContext context, Object error) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -393,19 +860,10 @@ void showSaveError(BuildContext context, Object error) {
   );
 }
 
-/// A folding section on Prism's card and press, for lists that are not slivers.
 class RiverExpansion extends StatefulWidget {
-  const RiverExpansion({
-    super.key,
-    required this.label,
-    this.leading,
-    this.initiallyExpanded = false,
-    required this.child,
-  });
+  const RiverExpansion({super.key, required this.label, required this.child});
 
   final String label;
-  final Widget? leading;
-  final bool initiallyExpanded;
   final Widget child;
 
   @override
@@ -413,45 +871,46 @@ class RiverExpansion extends StatefulWidget {
 }
 
 class _RiverExpansionState extends State<RiverExpansion> {
-  late bool _open = widget.initiallyExpanded;
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final motion = reduce ? Duration.zero : const Duration(milliseconds: 240);
+    const motion = Duration(milliseconds: 240);
+    final content = _open
+        ? Padding(padding: const EdgeInsets.only(top: 4), child: widget.child)
+        : const SizedBox(width: double.infinity);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        prism.Card(
-          padding: EdgeInsets.zero,
-          onPressed: () => setState(() => _open = !_open),
-          child: prism.ListRow(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            leading: widget.leading,
-            title: Text(
-              widget.label,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            trailing: AnimatedRotation(
-              turns: _open ? .5 : 0,
-              duration: motion,
-              curve: Curves.easeOutCubic,
-              child: const Icon(CupertinoIcons.chevron_down, size: 14),
+        Semantics(
+          expanded: _open,
+          child: prism.PressSurface(
+            fill: Theme.of(context).colorScheme.surfaceContainerHighest,
+            shape: prism.AppShape.md,
+            onPressed: () => setState(() => _open = !_open),
+            child: prism.ListRow(
+              minHeight: 48,
+              title: Text(widget.label, style: riverHeading(context)),
+              trailing: AnimatedRotation(
+                turns: _open ? .5 : 0,
+                duration: reduce ? Duration.zero : motion,
+                curve: Curves.easeOutCubic,
+                child: const Icon(CupertinoIcons.chevron_down, size: 14),
+              ),
             ),
           ),
         ),
-        AnimatedSize(
-          duration: motion,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: _open
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: widget.child,
-                )
-              : const SizedBox(width: double.infinity),
-        ),
+        if (reduce)
+          content
+        else
+          AnimatedSize(
+            duration: motion,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: content,
+          ),
       ],
     );
   }

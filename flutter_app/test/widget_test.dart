@@ -1,15 +1,19 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/liquid_glass.dart' as prism;
+import 'package:prism_ui/navigation_dock.dart' as prism;
+import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/sidebar.dart' as prism;
 import 'package:time_river/main.dart';
 import 'package:time_river/river_model.dart';
+import 'package:time_river/river_ui.dart';
 
 void main() {
   testWidgets(
-    'starts a timer from the glass dock and keeps it outside totals',
+    'starts and stops in the same home card and keeps running time outside totals',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(375, 812);
@@ -23,16 +27,53 @@ void main() {
       addTearDown(store.dispose);
       await tester.pumpWidget(TimeRiverApp(store: store));
       await tester.pump();
-      expect(find.text('已记录'), findsOneWidget);
-      expect(find.text('0 分钟'), findsOneWidget);
+      final start = find.text('开始记录');
+      for (final label in [start, find.text('补记')]) {
+        final glass = find.ancestor(
+          of: label,
+          matching: find.byType(prism.LiquidGlass),
+        );
+        double paintedWidth() => prism.ElasticPress.paintBoundsOf(
+          tester.renderObject<RenderBox>(glass),
+        ).width;
+        final restingWidth = paintedWidth();
+        final touch = await tester.startGesture(tester.getCenter(label));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+        expect(paintedWidth(), greaterThan(restingWidth));
+        expect(tester.widget<prism.LiquidGlass>(glass).pressed, isTrue);
+        await touch.cancel();
+        await tester.pumpAndSettle();
+        expect(paintedWidth(), closeTo(restingWidth, .01));
+        expect(tester.widget<prism.LiquidGlass>(glass).pressed, isFalse);
+      }
+      expect(
+        tester.widget<Text>(start).style?.color,
+        Theme.of(tester.element(start)).colorScheme.onPrimary,
+      );
+      final dock = find.byType(prism.NavigationDock);
+      final timerCard = find.ancestor(
+        of: start,
+        matching: find.byType(RiverCard),
+      );
+      expect(
+        find.descendant(of: timerCard, matching: find.text('今日已记录')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: timerCard, matching: find.text('0 分钟')),
+        findsOneWidget,
+      );
+      expect(tester.getRect(start).bottom, lessThan(tester.getRect(dock).top));
+      expect(find.text('结束'), findsNothing);
 
-      await tester.tap(find.text('开始记录'));
+      await tester.tap(start);
       await tester.pumpAndSettle(const Duration(milliseconds: 20));
-      expect(find.text('开始计时').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('开始计时'), findsOneWidget);
       await tester.tap(find.text('工作').first);
       await tester.pump();
       await tester.runAsync(() async {
-        await tester.tap(find.text('开始计时'));
+        await tester.tap(find.byTooltip('开始计时'));
         for (var i = 0; i < 100 && store.active == null; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
@@ -40,15 +81,86 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(store.active?.title, '工作');
-      expect(find.text('工作正在计时，停止后计入统计'), findsOneWidget);
-      expect(find.text('0 分钟'), findsOneWidget);
-      // The dock strip carries the running state on every tab.
-      expect(find.text('结束'), findsOneWidget);
+      final stop = find.text('结束并保存');
+      final runningCard = find.ancestor(
+        of: stop,
+        matching: find.byType(RiverCard),
+      );
+      expect(
+        find.descendant(of: runningCard, matching: find.text('计时中 · 工作')),
+        findsOneWidget,
+      );
+      expect(find.text('已记录 0 分钟 · 停止后计入统计'), findsOneWidget);
+      expect(find.text('结束'), findsNothing);
+
+      final previousDay = find.byTooltip('前一天');
+      await tester.ensureVisible(previousDay);
+      await tester.tap(previousDay);
+      await tester.pump();
+      expect(find.text('当日记录'), findsOneWidget);
+      await tester.ensureVisible(stop);
+      await tester.runAsync(() async {
+        await tester.tap(stop);
+        for (var i = 0; i < 100 && store.active != null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      expect(store.active, isNull);
+      expect(store.entries.single.endedAt, isNotNull);
+      expect(start.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  testWidgets('two tabs share settings; preferences keep the running timer', (
+  testWidgets(
+    'records an entry from the row form after picking a category in place',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 812);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final folder = Directory.systemTemp.createTempSync('time-river-entry-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final store = (await tester.runAsync(
+        () => RiverStore.open(File('${folder.path}/data.json')),
+      ))!;
+      addTearDown(store.dispose);
+      await tester.pumpWidget(TimeRiverApp(store: store));
+      await tester.pump();
+
+      await tester.tap(find.text('补记'));
+      await tester.pumpAndSettle();
+      expect(find.text('大类'), findsOneWidget);
+      expect(find.text('必填'), findsOneWidget);
+      expect(find.byTooltip('保存'), findsOneWidget);
+      expect(find.text('休息'), findsNothing);
+
+      await tester.tap(find.text('大类'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('休息').last);
+      await tester.pumpAndSettle();
+      expect(find.text('休息'), findsOneWidget);
+      expect(find.text('必填'), findsNothing);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('保存'));
+        for (var i = 0; i < 100 && store.entries.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      // The river scene keeps animating once a day has records to draw.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(store.entries.single.title, '休息');
+      expect(find.byTooltip('保存'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('settings is a dock tab and preferences keep the running timer', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -66,14 +178,22 @@ void main() {
     final timerId = store.active!.id;
     await tester.pumpWidget(TimeRiverApp(store: store));
     await tester.pump();
-    expect(find.text('目标').hitTestable(), findsNothing);
-    await tester.tap(find.byTooltip('设置').hitTestable());
+    final dock = find.byType(prism.NavigationDock);
+    Finder tab(String label) =>
+        find.descendant(of: dock, matching: find.text(label));
+    expect(tab('目标'), findsNothing);
+    expect(find.byTooltip('设置'), findsNothing);
+    await tester.tap(tab('设置'));
     await tester.pumpAndSettle();
+    expect(tester.widget<prism.NavigationDock>(dock).selectedIndex, 2);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    expect(find.text('结束'), findsOneWidget);
     expect(find.text('偏好'), findsOneWidget);
     expect(find.text('记录管理'), findsOneWidget);
     await tester.tap(find.text('外观'));
     await tester.pumpAndSettle();
     expect(find.text('主题模式'), findsOneWidget);
+    expect(find.byKey(const ValueKey('appearance-preview')), findsOneWidget);
     await tester.runAsync(() async {
       await tester.tap(find.text('深色'));
       await store.saveNote('test-barrier', '');
@@ -84,23 +204,88 @@ void main() {
       Theme.of(tester.element(find.text('主题模式'))).brightness,
       Brightness.dark,
     );
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('theme-color-purple')));
+      await store.saveNote('test-barrier', '');
+    });
+    await tester.pumpAndSettle();
+    expect(store.themeColor, RiverColor.purple);
+    expect(
+      Theme.of(tester.element(find.text('主题色'))).colorScheme.primary,
+      RiverColor.purple.tintOf(Brightness.dark),
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('极致'));
+      await store.saveNote('test-barrier', '');
+    });
+    await tester.pumpAndSettle();
+    expect(store.glass, RiverGlass.ultra);
+    expect(
+      tester
+          .widget<prism.LiquidGlassScope>(find.byType(prism.LiquidGlassScope))
+          .quality,
+      prism.LiquidGlassQuality.ultra,
+    );
     expect(store.active?.id, timerId);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('深色'), findsOneWidget);
-    await tester.tap(find.text('语言'));
+    final language = find.text('语言');
+    final languageRect = tester.getRect(language);
+    final option = find.text('简体中文');
+    await tester.tap(language, warnIfMissed: false);
     await tester.pumpAndSettle();
+    expect(option, findsNothing);
+    await tester.tap(find.text('跟随系统 ▾'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(language), languageRect);
+    expect(
+      find.ancestor(
+        of: language,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Opacity && widget.opacity == 0,
+        ),
+      ),
+      findsNothing,
+    );
     await tester.runAsync(() async {
       await tester.tap(find.text('简体中文'));
+      await tester.pumpAndSettle();
       await store.saveNote('test-barrier', '');
     });
     await tester.pumpAndSettle();
     expect(store.language, RiverLanguage.simplifiedChinese);
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
-    await tester.pumpAndSettle();
+    expect(find.text('语言'), findsOneWidget);
+    expect(find.text('简体中文 ▾'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
     await tester.tap(find.text('分类管理'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('添加分类'), findsOneWidget);
+    final category = find.text(store.categories.first.title).first;
+    expect(find.text('添加子类'), findsNothing);
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    expect(find.text('添加子类'), findsOneWidget);
+    await tester.tap(find.text('添加子类'));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    expect(field, findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    final confirm = find.descendant(
+      of: find.byTooltip('添加'),
+      matching: find.byType(prism.PressSurface),
+    );
+    expect(tester.widget<prism.PressSurface>(confirm).onPressed, isNull);
+    await tester.tap(field);
+    await tester.enterText(field, '临时名称');
+    await tester.pump();
+    expect(tester.widget<prism.PressSurface>(confirm).onPressed, isNotNull);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放弃更改'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('目标管理'));
@@ -108,15 +293,28 @@ void main() {
     expect(find.text('添加第一个目标'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('复盘').hitTestable());
+    await tester.tap(tab('复盘'));
     await tester.pumpAndSettle();
     expect(find.text('时间分布'), findsOneWidget);
-    await tester.tap(find.byTooltip('设置').hitTestable());
+    await tester.tap(find.text('周'));
     await tester.pumpAndSettle();
-    expect(find.text('简体中文'), findsOneWidget);
+    await tester.tap(tab('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('简体中文 ▾'), findsOneWidget);
+    await tester.tap(tab('复盘'));
+    await tester.pumpAndSettle();
+    expect(find.text('每日趋势'), findsOneWidget);
     expect(store.active?.id, timerId);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('结束'));
+      for (var i = 0; i < 100 && store.active != null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(store.active, isNull);
+    expect(find.text('结束'), findsNothing);
+    expect(find.text('开始记录'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -137,10 +335,10 @@ void main() {
     await tester.pumpWidget(TimeRiverApp(store: store));
     await tester.pump();
     expect(find.byType(prism.NavigationSidebar), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('复盘')));
+    expect(find.text('开始记录').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('设置')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('设置').hitTestable());
-    await tester.pumpAndSettle();
+    expect(find.text('偏好'), findsOneWidget);
 
     tester.view.physicalSize = const Size(320, 640);
     final system = tester.platformDispatcher;
@@ -157,7 +355,17 @@ void main() {
     expect(find.text('主题模式'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
+    expect(find.text('偏好'), findsOneWidget);
+    final dock = find.byType(prism.NavigationDock);
+    expect(tester.widget<prism.NavigationDock>(dock).selectedIndex, 2);
+    await tester.tap(find.descendant(of: dock, matching: find.text('时间流')));
+    await tester.pumpAndSettle();
+    expect(find.text('开始记录').hitTestable(), findsOneWidget);
+    final manual = find.text('补记');
+    await tester.ensureVisible(manual);
+    await tester.pumpAndSettle();
+    expect(manual.hitTestable(), findsOneWidget);
+    await tester.tap(find.descendant(of: dock, matching: find.text('复盘')));
     await tester.pumpAndSettle();
     expect(find.text('时间分布'), findsOneWidget);
     expect(tester.takeException(), isNull);

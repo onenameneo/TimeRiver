@@ -1,9 +1,7 @@
-import 'package:flutter/material.dart';
-import 'package:prism_ui/card_surface.dart' as prism;
-import 'package:prism_ui/chip.dart' as prism;
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/card_surface.dart' as prism show PressLook;
+import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
-import 'package:prism_ui/shape.dart' as prism;
-import 'package:prism_ui/surface.dart' as prism;
 
 import 'record_forms.dart';
 import 'river_model.dart';
@@ -40,38 +38,45 @@ class GoalsPage extends StatelessWidget {
           store.goals.where((goal) => goal.completedAt == null).toList()
             ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       final completedCount = store.goals.length - active.length;
+      final gutter = riverPageGutter(context);
       return SingleChildScrollView(
         key: const PageStorageKey('goals'),
-        padding: EdgeInsets.fromLTRB(20, 20, 20, bottom),
+        padding: EdgeInsets.fromLTRB(
+          gutter,
+          riverPageTopInset(context),
+          gutter,
+          bottom,
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 20,
+              spacing: 12,
               children: [
                 Row(
                   children: [
                     Expanded(child: _heading(context, '未完成目标')),
-                    Tooltip(
-                      message: '添加目标',
-                      child: prism.PressSurface(
-                        fill: Theme.of(context).colorScheme.primaryContainer,
-                        shape: const CircleBorder(),
-                        foreground: Theme.of(context).colorScheme.primary,
-                        minimum: const BoxConstraints.tightFor(
-                          width: 48,
-                          height: 48,
+                    if (active.isNotEmpty)
+                      Tooltip(
+                        message: '添加目标',
+                        child: prism.PressSurface(
+                          fill: Theme.of(context).colorScheme.primaryContainer,
+                          shape: const CircleBorder(),
+                          foreground: Theme.of(context).colorScheme.primary,
+                          minimum: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          onPressed: () => _showGoalForm(context, store),
+                          child: const Icon(Icons.add_rounded),
                         ),
-                        onPressed: () => _showGoalForm(context, store),
-                        child: const Icon(Icons.add_rounded),
                       ),
-                    ),
                   ],
                 ),
                 if (active.isEmpty)
-                  _goalPanel(
-                    context,
+                  RiverCard(
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       spacing: 12,
@@ -90,7 +95,7 @@ class GoalsPage extends StatelessWidget {
                               ? '关联记录，慢慢看见投入的时间'
                               : '已完成的目标和投入记录仍可查看',
                           textAlign: TextAlign.center,
-                          style: _muted(context),
+                          style: riverMuted(context),
                         ),
                         riverButton(
                           context,
@@ -165,9 +170,9 @@ class _CompletedGoalsPage extends StatelessWidget {
   final ValueChanged<TimeEntry> onEditEntry;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('已完成目标')),
-    body: ListenableBuilder(
+  Widget build(BuildContext context) => RiverPage(
+    title: '已完成目标',
+    child: ListenableBuilder(
       listenable: store,
       builder: (context, _) {
         final goals =
@@ -176,16 +181,25 @@ class _CompletedGoalsPage extends StatelessWidget {
                 final order = b.completedAt!.compareTo(a.completedAt!);
                 return order == 0 ? b.createdAt.compareTo(a.createdAt) : order;
               });
+        final gutter = riverPageGutter(context);
         return ListView.separated(
           key: const PageStorageKey('completed-goals'),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          padding: EdgeInsets.fromLTRB(
+            gutter,
+            riverPageTopInset(context),
+            gutter,
+            24,
+          ),
           itemCount: goals.isEmpty ? 1 : goals.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) => Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: goals.isEmpty
-                  ? const Text('还没有已完成目标')
+                  ? const RiverCard(
+                      padding: EdgeInsets.all(20),
+                      child: Text('还没有已完成目标'),
+                    )
                   : _goalRow(context, store, goals[index], onEditEntry),
             ),
           ),
@@ -224,19 +238,18 @@ Widget _goalRow(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,
             children: [
-              Text(
-                goal.title,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
+              Text(goal.title, style: riverListTitle(context)),
               if (status.isNotEmpty)
                 Text(
                   status,
-                  style: _muted(context),
+                  style: riverMuted(context),
                   maxLines: completed == null ? 1 : null,
                   overflow: completed == null ? TextOverflow.ellipsis : null,
                 ),
-              Text('累计投入 ${durationLabel(seconds)}', style: _muted(context)),
+              Text(
+                '累计投入 ${durationLabel(seconds)}',
+                style: riverMuted(context),
+              ),
             ],
           ),
         ),
@@ -294,9 +307,9 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
           .where((goal) => goal.id == widget.goalId)
           .firstOrNull;
       if (goal == null) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('目标详情')),
-          body: const Center(child: Text('找不到这个目标')),
+        return const RiverPage(
+          title: '目标详情',
+          child: Center(child: Text('找不到这个目标')),
         );
       }
       final entries = widget.store.entries;
@@ -329,117 +342,135 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
               (span?.seconds(entry) ?? _fullSeconds(entry)),
         );
       }
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('目标详情'),
-          actions: [
-            TextButton(
-              onPressed: _updating
-                  ? null
-                  : () => _showGoalForm(context, widget.store, goal),
-              child: const Text('编辑'),
-            ),
-          ],
-        ),
-        body: Center(
+      final gutter = riverPageGutter(context);
+      return RiverPage(
+        title: '目标详情',
+        actions: [
+          prism.TextButton(
+            onPressed: _updating
+                ? null
+                : () => _showGoalForm(context, widget.store, goal),
+            child: const Text('编辑'),
+          ),
+        ],
+        child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView.builder(
+            child: CustomScrollView(
               key: PageStorageKey(('goal', goal.id, span?.start)),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              itemCount: records.length + 1,
-              itemBuilder: (context, index) {
-                if (index != 0) {
-                  final entry = records[index - 1];
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: entryTile(
-                      context,
-                      widget.store,
-                      entry,
-                      span ?? TimeSpan(entry.startedAt, entry.endedAt!),
-                      () => widget.onEditEntry(entry),
-                    ),
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [
-                    _goalSummary(
-                      context,
-                      goal,
-                      cumulative,
-                      matching.length,
-                      span?.total(records),
-                      hasActive,
-                      TimePeriod.day.span(DateTime.now()).total(matching),
-                    ),
-                    if (goal.completedAt == null)
-                      riverButton(
-                        context,
-                        label: '标记完成',
-                        icon: Icons.check_rounded,
-                        onPressed: _updating ? null : _toggleGoal,
-                      )
-                    else
-                      riverButton(
-                        context,
-                        label: '撤销完成',
-                        icon: Icons.undo_rounded,
-                        tonal: true,
-                        onPressed: _updating ? null : _toggleGoal,
-                      ),
-                    if (totals.isNotEmpty) ...[
-                      _heading(context, '活动构成'),
-                      for (final (category, seconds) in totals.values)
-                        _goalPanel(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    gutter,
+                    riverPageTopInset(context),
+                    gutter,
+                    12,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 16,
+                      children: [
+                        _goalSummary(
                           context,
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              Icon(
-                                categoryIcon(category.symbol),
-                                size: 18,
-                                color: category.color.tint(context),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(category.title)),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  durationLabel(seconds),
-                                  textAlign: TextAlign.end,
-                                ),
-                              ),
-                            ],
+                          goal,
+                          cumulative,
+                          matching.length,
+                          span?.total(records),
+                          hasActive,
+                          TimePeriod.day.span(DateTime.now()).total(matching),
+                        ),
+                        if (goal.completedAt == null)
+                          riverButton(
+                            context,
+                            label: '标记完成',
+                            icon: Icons.check_rounded,
+                            onPressed: _updating ? null : _toggleGoal,
+                          )
+                        else
+                          riverButton(
+                            context,
+                            label: '撤销完成',
+                            icon: Icons.undo_rounded,
+                            tonal: true,
+                            onPressed: _updating ? null : _toggleGoal,
                           ),
-                        ),
-                    ],
-                    _heading(context, '相关记录'),
-                    if (records.isEmpty)
-                      _goalPanel(
-                        context,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 8,
-                          children: [
-                            Text(
-                              span == null ? '还没有关联记录' : '本期还没有记录',
-                              style: Theme.of(context).textTheme.titleMedium,
+                        if (totals.isNotEmpty) ...[
+                          _heading(context, '活动构成'),
+                          RiverCard(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              children: [
+                                for (final (index, (category, seconds))
+                                    in totals.values.indexed) ...[
+                                  if (index != 0)
+                                    const Divider(height: 1, indent: 28),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      spacing: 10,
+                                      children: [
+                                        Icon(
+                                          categoryIcon(category.symbol),
+                                          size: 18,
+                                          color: category.color.tint(context),
+                                        ),
+                                        Expanded(child: Text(category.title)),
+                                        Flexible(
+                                          child: Text(
+                                            durationLabel(seconds),
+                                            textAlign: TextAlign.end,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            Text(
-                              span == null
-                                  ? '下次计时或补记时选择这个目标，投入的时间就会出现在这里。'
-                                  : '这个时间范围内还没有投入，累计记录仍会保留。',
-                              style: _muted(context),
+                          ),
+                        ],
+                        _heading(context, '相关记录'),
+                        if (records.isEmpty)
+                          RiverCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 8,
+                              children: [
+                                Text(
+                                  span == null ? '还没有关联记录' : '本期还没有记录',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                Text(
+                                  span == null
+                                      ? '下次计时或补记时选择这个目标，投入的时间就会出现在这里。'
+                                      : '这个时间范围内还没有投入，累计记录仍会保留。',
+                                  style: riverMuted(context),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
-                  ],
-                );
-              },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (records.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+                    sliver: riverRecordSliver(
+                      context,
+                      store: widget.store,
+                      entries: records,
+                      span: span,
+                      onEdit: widget.onEditEntry,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -460,8 +491,8 @@ Widget _goalSummary(
   final colors = Theme.of(context).colorScheme;
   final completed = goal.completedAt;
   final target = goal.dailyTargetMinutes * 60;
-  return _goalPanel(
-    context,
+  return RiverCard(
+    padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
@@ -478,7 +509,7 @@ Widget _goalSummary(
                 children: [
                   _heading(context, goal.title),
                   if (goal.subtitle.isNotEmpty)
-                    Text(goal.subtitle, style: _muted(context)),
+                    Text(goal.subtitle, style: riverMuted(context)),
                 ],
               ),
             ),
@@ -487,7 +518,7 @@ Widget _goalSummary(
         if (completed != null)
           Text(
             '已完成 · ${_goalDate(context, completed)}',
-            style: _muted(context),
+            style: riverMuted(context),
           ),
         const Divider(height: 1),
         Wrap(
@@ -504,13 +535,13 @@ Widget _goalSummary(
           ],
         ),
         if (periodSeconds != null)
-          Text('累计投入 ${durationLabel(cumulative)}', style: _muted(context)),
-        if (hasActive) Text('正在计时，停止后计入累计投入', style: _muted(context)),
+          Text('累计投入 ${durationLabel(cumulative)}', style: riverMuted(context)),
+        if (hasActive) Text('正在计时，停止后计入累计投入', style: riverMuted(context)),
         if (target > 0 && completed == null && periodSeconds == null) ...[
           const Divider(height: 1),
           Text(
             '今日投入 ${durationLabel(todaySeconds)} · 每日目标 ${durationLabel(target)}',
-            style: _muted(context),
+            style: riverMuted(context),
           ),
           ExcludeSemantics(
             child: LinearProgressIndicator(
@@ -533,17 +564,12 @@ Widget _metric(
   String value, {
   bool primary = false,
 }) {
-  final typography = Theme.of(context).textTheme;
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 4,
     children: [
-      Text(label, style: _muted(context)),
-      Text(
-        value,
-        style: (primary ? typography.headlineMedium : typography.titleMedium)
-            ?.copyWith(fontWeight: FontWeight.w700),
-      ),
+      Text(label, style: riverMuted(context)),
+      Text(value, style: riverReadout(context, primary ? 32 : 16)),
     ],
   );
 }
@@ -557,22 +583,8 @@ double _fullSeconds(TimeEntry entry) =>
 String _goalDate(BuildContext context, DateTime date) =>
     MaterialLocalizations.of(context).formatCompactDate(date.toLocal());
 
-TextStyle? _muted(BuildContext context) =>
-    Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-
-Widget _heading(BuildContext context, String title, {bool large = false}) =>
-    Semantics(
-      header: true,
-      child: Text(
-        title,
-        style:
-            (large
-                    ? Theme.of(context).textTheme.headlineLarge
-                    : Theme.of(context).textTheme.titleLarge)
-                ?.copyWith(fontWeight: FontWeight.w700),
-      ),
-    );
+Widget _heading(BuildContext context, String title) =>
+    Semantics(header: true, child: Text(title, style: riverHeading(context)));
 
 Widget _goalIcon(BuildContext context, Goal goal, {double size = 44}) {
   final tint = goal.color.tint(context);
@@ -592,42 +604,19 @@ Widget _goalIcon(BuildContext context, Goal goal, {double size = 44}) {
   );
 }
 
-Widget _goalPanel(
-  BuildContext context, {
-  required Widget child,
-  EdgeInsets padding = const EdgeInsets.all(20),
-}) => prism.Surface(
-  color: Theme.of(context).colorScheme.surface,
-  shape: prism.AppShape.xl,
-  child: Padding(padding: padding, child: child),
-);
-
 Widget _goalLink(
   BuildContext context, {
   required Widget child,
   required VoidCallback onTap,
 }) {
-  final surface = Theme.of(context).colorScheme.surface;
-  const shape = prism.AppShape.xl;
-  const padding = EdgeInsets.all(20);
-  if (!MediaQuery.disableAnimationsOf(context)) {
-    return prism.PressSurface(
-      fill: surface,
-      shape: shape,
-      padding: padding,
+  return RiverCard(
+    child: prism.PressSurface(
+      fill: Theme.of(context).colorScheme.surface,
+      shape: RiverCard.shape,
+      padding: const EdgeInsets.all(16),
       onPressed: onTap,
       look: prism.PressLook.tint,
       child: child,
-    );
-  }
-  return Material(
-    color: surface,
-    shape: shape,
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      splashFactory: NoSplash.splashFactory,
-      child: Padding(padding: padding, child: child),
     ),
   );
 }
@@ -689,113 +678,65 @@ class _GoalFormState extends State<_GoalForm> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
-    // The Prism sheet is not a Material surface, and the form's fields are.
-    child: Material(
-      type: MaterialType.transparency,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => RiverFormBody(
+    title: widget.goal == null ? '添加目标' : '编辑目标',
+    busy: _saving,
+    dirty:
+        _title.text.trim() != (widget.goal?.title ?? '') ||
+        _subtitle.text.trim() != (widget.goal?.subtitle ?? '') ||
+        _color != (widget.goal?.color ?? RiverColor.mint),
+    onClose: () => Navigator.pop(context),
+    actionLabel: '保存',
+    onAction: _saving ? null : _save,
+    formKey: _form,
+    error: _failed ? '无法保存目标，请重试。' : null,
+    children: [
+      RiverFormGroup(
+        children: [
+          RiverFormField(
+            label: '目标名称',
+            hint: '必填',
+            controller: _title,
+            onChanged: (_) => setState(() {}),
+            enabled: !_saving,
+            autofocus: true,
+            textInputAction: TextInputAction.next,
+            validator: (value) {
+              final title = value!.trim().toLowerCase();
+              if (title.isEmpty) return '请输入目标名称。';
+              if (widget.store.goals.any(
+                (goal) =>
+                    goal.id != widget.goal?.id &&
+                    goal.title.trim().toLowerCase() == title,
+              )) {
+                return '已有同名目标，请换一个名称。';
+              }
+              return null;
+            },
           ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Form(
-              key: _form,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: [
-                  _heading(context, widget.goal == null ? '添加目标' : '编辑目标'),
-                  TextFormField(
-                    controller: _title,
-                    enabled: !_saving,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: '目标名称'),
-                    validator: (value) {
-                      final title = value!.trim().toLowerCase();
-                      if (title.isEmpty) return '请输入目标名称。';
-                      if (widget.store.goals.any(
-                        (goal) =>
-                            goal.id != widget.goal?.id &&
-                            goal.title.trim().toLowerCase() == title,
-                      )) {
-                        return '已有同名目标，请换一个名称。';
-                      }
-                      return null;
-                    },
-                  ),
-                  TextFormField(
-                    controller: _subtitle,
-                    enabled: !_saving,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: '简短说明（可选）'),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '颜色',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final color in RiverColor.values)
-                            prism.Chip(
-                              label: color.label,
-                              selected: _color == color,
-                              onPressed: _saving
-                                  ? null
-                                  : () => setState(() => _color = color),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  if (_failed)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        '无法保存目标，请重试。',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      TextButton(
-                        onPressed: _saving
-                            ? null
-                            : () => Navigator.pop(context),
-                        child: const Text('取消'),
-                      ),
-                      riverButton(
-                        context,
-                        label: _saving ? '保存中' : '保存',
-                        onPressed: _saving ? null : _save,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          RiverFormField(
+            label: '简短说明',
+            hint: '可选',
+            controller: _subtitle,
+            onChanged: (_) => setState(() {}),
+            enabled: !_saving,
+            textInputAction: TextInputAction.done,
           ),
-        ),
+          RiverFormPicker(
+            label: '颜色',
+            value: _color.label,
+            choices: [
+              for (final color in RiverColor.values)
+                RiverFormChoice(
+                  color.label,
+                  color == _color,
+                  () => setState(() => _color = color),
+                ),
+            ],
+            enabled: !_saving,
+          ),
+        ],
       ),
-    ),
+    ],
   );
 }

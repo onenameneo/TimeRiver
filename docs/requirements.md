@@ -123,4 +123,4 @@
 
 - 本文档描述产品定位、使用场景、需求范围和体验原则。
 - `functional-spec.md` 描述功能行为、信息关系和待确认的操作规则。
-- `ui-interaction.md` 保存交互与视觉讨论方案，未确认项不视为最终需求。
+- `flutter-ui-standard.md` 规定 iOS／Android 共用的 Flutter UI 与交互规范。

@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/list_row.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
@@ -77,7 +76,7 @@ void main() {
       await tester.tap(find.text('添加第一个目标'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '  第一件事  ');
-      await tapAndSave(tester, find.text('保存'));
+      await tapAndSave(tester, find.byTooltip('保存'));
       final goal = store.goals.single;
       expect(goal.title, '第一件事');
       expect(goal.dailyTargetMinutes, 120);
@@ -98,7 +97,7 @@ void main() {
       await tester.tap(find.text('编辑'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '改名后');
-      await tapAndSave(tester, find.text('保存'));
+      await tapAndSave(tester, find.byTooltip('保存'));
       expect(store.entries.single.goalId, goal.id);
       expect(find.text('改名后'), findsWidgets);
 
@@ -215,7 +214,8 @@ void main() {
       await tester.ensureVisible(date);
       await tester.tap(date);
       await tester.pumpAndSettle();
-      expect(find.text('已记录 1 小时 0 分'), findsOneWidget);
+      expect(find.text('已记录'), findsOneWidget);
+      expect(find.text('1 小时 0 分'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

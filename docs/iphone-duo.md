@@ -1,39 +1,39 @@
-# iPhone Duo 适配记录
+# iPhone Duo 与 iPad 适配记录
 
-2026-09-30；本机 Xcode 27.0／iOS 27 SDK，无 Duo 模拟器。
+2026-11-30；本机 Xcode 27.0／iOS 27 SDK，`simctl` 没有 Duo 设备类型，Duo 尚未实机验收。iPad Air 13 英寸（iOS 27.0）已按本文走查竖屏、横屏和居中表单。
 
 ## 官方依据
 
-- [Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)：外屏 compact、内屏 regular；保持功能、层级与状态连续，工具栏与标签栏交由系统排列，内容按各侧安全区布局。
-- [Prepare your app for iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111461/)：Xcode 27.1／iOS 27.1 SDK 提供完整全屏；避免按设备 idiom、屏幕或方向判断布局，测试左右不对称安全区及 Split View。
-- [Strike a pose with adaptive layouts](https://developer.apple.com/videos/play/tech-talks/111463/)：折叠区域通过 ReservedRegion 表达；系统 popover、sheet 和警告会适配避让，自定义并列内容可采用 ArrangementView。
+- [Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)：外屏 compact、内屏 regular；保持功能、层级与状态连续；按尺寸类别而不是方向适配；两侧安全区不对称。
+- [Prepare your app for iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111461/)：iOS 27.1 SDK 才把内屏延伸到屏幕边缘，并在状态栏下方竖向排列导航和工具栏；推荐用 27.1 的 Duo 模拟器检查开合、旋转和 Split View。不要读取 `UIScreen.main`。
+- [Strike a pose with adaptive layouts](https://developer.apple.com/videos/play/tech-talks/111463/)：折叠区域可用 ReservedRegion 表达；系统弹层会避让；自定义并列内容可用 ArrangementView。
 
-## 当前实现
+## 当前实现（Flutter）
 
 | 场景 | 行为 |
 | --- | --- |
-| compact 水平尺寸类别 | 首页、复盘与目标详情单列；系统 prominent 入口提供开始／停止 |
-| regular 水平尺寸类别 | 首页、复盘与目标详情双栏；记录面板内提供开始／停止 |
-| 辅助功能字号 | 内容单列，记录操作纵向排列 |
-| 工具栏／标签栏移动 | 使用 NavigationStack、ToolbarItemGroup、TabView；分类与外观有文字和符号，由系统选择呈现方式 |
-| 分类菜单 | 使用系统呈现，不使用屏幕坐标或“按钮在底部”的假设；compact 使用 sheet，regular 使用按钮锚定的 popover |
-| 尺寸类别变化 | 关闭当前菜单，保留分类、子类及关联目标草稿；重新打开可继续；显式关闭按钮或开始计时后清空 |
-| 状态与数据 | AnyLayout 保留子视图身份；日期、复盘笔记及计时存储不按尺寸重建 |
-| 安全区 | 正文和操作留在安全区内，背景可延伸；不复制一侧的 inset 到另一侧 |
+| 宽度 < 700，或 16 号字缩放 > 24 | 底栏导航；首页、复盘与目标详情单列；表单从底部展开 |
+| 宽度 ≥ 700，高度 ≥ 600 | 侧栏默认展开，显示图标和文字；首页与复盘双栏；表单居中 |
+| 宽度 ≥ 700，高度 < 600（短横屏） | 侧栏折叠为 48 图标栏，文字保留在提示与无障碍名称中；双栏；表单居中 |
+| 尺寸变化（旋转、开合、Split View） | 只改变布局：页签、所选日期、复盘周期、滚动和未提交草稿保持 |
+| 辅助功能字号 | 单列和底栏优先；分类组头、侧栏行高随字号增长，不缩字或截断主操作 |
+| 安全区 | `SafeArea` 按边处理，背景和渐变可延伸到屏边；不复制单侧 inset |
+| 导航形式 | 只用现有底栏／侧栏；不按机型、屏幕或方向分支 |
 
-内容最大宽度限制是阅读宽度，双栏决策不再使用 700pt 的屏幕断点。未强制 Duo 使用侧栏，保留系统默认标签栏位置。未增加方向或机型专用分支。
+宽度、高度规则见 `docs/flutter-ui-standard.md` 第 4 节（窗口适配）。断点切换时页面子树用同一身份保留状态，回归测试在 `flutter_app/test/ui_regressions_test.dart`。
 
-## 当前工具链限制
+## 未完成与工具链限制
 
-本次没有接入 27.1 才提供的 ReservedRegion／ArrangementView。自定义双栏不会因此自动获得按折叠区域重新分配每栏的能力。现有模拟器与 QA 参数可验证尺寸类别、窗口约束、安全区及状态迁移，不能证明 Duo 的半折叠、相机保留区域、竖向工具栏和真实 Split View 已完成验收。
+- 本机没有 Duo 模拟器；半折叠、相机保留区域、竖向工具栏、外屏↔内屏切换和真实 Split View 均未验收。
+- 项目仍用 Xcode 27.0 构建；Duo 的完整全屏体验需要 27.1 SDK，升级前不要宣称已完成 Duo 验收。
+- Flutter 没有 ReservedRegion／ArrangementView 对应物，暂不接入折叠区域的专用布局；系统安全区经 `MediaQuery` 传入。
+- 短横屏即使由 Duo 内屏产生，也按“高度 < 600”折叠侧栏；如果 27.1 实测内屏需要常显文字，再调整高度阈值，不按机型判断。
 
-## 27.1 Device Hub 后续验收
+## 27.1 验收清单
 
-1. 使用 Xcode 27.1 构建并选择 Duo；检查完整全屏以及外屏／内屏的工具栏位置。
-2. 正在计时、停留在历史日期、目标详情及有未保存输入的复盘页面，分别展开、收起、旋转；当前页、日期、输入和计时应保持。
-3. 在内屏将 App 分别放到 Split View 左侧和右侧；检查两侧不对称安全区，列表、日期及操作都能访问。
-4. 打开分类菜单后折叠；检查锚点、系统避让及草稿保留，不创建多余记录。
-5. 将 RiverColumns 的并列内容按需要接入 ArrangementView／SplitArrangement；导航容器仍在外层。书本与桌面半折叠姿态下，确保模型、统计、日期及主操作清晰可见、可触达。
-6. 检查大字号、VoiceOver、键盘、PiP 改变窗口高度以及内屏相机启用；保持各姿态功能一致。
-
-模拟器回归与截图保存在 `output/duo/`，命令见 `test/README.md`。所有自动场景使用独立预览数据库。
+1. 用 Xcode 27.1 构建，在 Device Hub 选择 Duo；检查完整全屏、外屏／内屏的工具栏和侧栏位置。
+2. 正在计时、停留在历史日期、目标详情及有未保存输入的复盘页面，分别开合、旋转和进出 Split View；当前页、日期、周期、输入和计时应保持。
+3. 内屏放在 Split View 左右两侧和三分之一宽；检查两侧不对称安全区，底栏、侧栏、日期和操作都能触达。
+4. 打开分类菜单或表单后折叠；草稿保留，关闭时出现确认，不产生多余记录。
+5. 平板类窗口检查侧栏展开态的文字；短横屏检查图标栏与悬停／读屏名称。
+6. 最大辅助字号、VoiceOver、键盘、画中画改变窗口高度；保持各姿态功能一致。

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/motion.dart';
 
 /// The decorative timeline diorama. Its parent supplies the size and visibility.
@@ -95,7 +95,6 @@ class _RiverSceneState extends State<RiverScene>
 
   void _tick(Duration elapsed) {
     final delta = elapsed - _previous;
-    if (delta.inMicroseconds < 32800) return;
     _previous = elapsed;
     final seconds = math.min(0.1, delta.inMicroseconds / 1000000);
     _transition = math.min(_settle, _transition + seconds);
@@ -158,7 +157,7 @@ double _smooth(double a, double b, double x) {
 double _channel(double z) => -0.65 + math.sin(z * 0.9) * 0.78 + z * 0.19;
 double _bed(double z) => 0.06 + (5 - z) * 0.066;
 
-// The same world-space ridges, basin and channel as RiverGeometry.swift.
+// World-space heightfield for the ridges, basin and channel.
 double _height(double x, double z) {
   final d = (x - _channel(z)).abs();
   final ridge =
@@ -179,9 +178,14 @@ double _edge(double z) =>
     3.85 + math.sqrt(math.max(0, _sq(1.15) - _sq(math.max(0, z.abs() - 3.85))));
 
 class _Point {
-  const _Point(this.x, this.y, this.z);
+  _Point(this.x, this.y, this.z);
 
   final double x, y, z;
+
+  // The camera never moves, so a point's screen position is fixed: cache it
+  // instead of re-projecting the whole scene on every water level step.
+  Offset? screen;
+  double? depth;
 
   _Point atHeight(double height) => _Point(x, height, z);
   _Point toward(_Point b, double t) =>
@@ -527,10 +531,14 @@ class _Camera {
   late final double _sin = rise / _distance, _cos = 18 / _distance;
   static final double _focal = 0.5 / math.tan(17 * math.pi / 180);
 
-  double depth(_Point p) =>
+  double depth(_Point p) => p.depth ??= _depth(p);
+
+  double _depth(_Point p) =>
       _distance - (_x * p.x + _z * p.z) * _cos - (p.y - 0.5) * _sin;
 
-  Offset project(_Point p) {
+  Offset project(_Point p) => p.screen ??= _project(p);
+
+  Offset _project(_Point p) {
     final scale = _focal / depth(p);
     return Offset(
       (_z * p.x - _x * p.z) * scale,
@@ -549,9 +557,18 @@ class _Camera {
   }
 }
 
+class _Proj {
+  _Proj(this.depth, this.a, this.b, this.c, this.face);
+
+  final double depth;
+  final Offset a, b, c;
+  final _Face face;
+}
+
 class _ProjectedMesh {
   static final _land = _Landscape();
   final _camera = _Camera();
+  final _order = <_Proj>[];
   late _Water water;
   ui.Vertices? vertices;
   bool? _dark;
@@ -574,7 +591,7 @@ class _ProjectedMesh {
         }
       }
     }
-    final projected = <(double, Offset, Offset, Offset, _Face)>[];
+    _order.clear();
     for (final face in _faces) {
       final (a, b, c) = face;
       final pa = _camera.project(a.p),
@@ -585,21 +602,22 @@ class _ProjectedMesh {
       if (cross >= 0) continue;
       final depth =
           _camera.depth(a.p) + _camera.depth(b.p) + _camera.depth(c.p);
-      projected.add((depth, pa, pb, pc, face));
+      _order.add(_Proj(depth, pa, pb, pc, face));
     }
     // shortcut: centroid ordering approximates depth at small intersections; use a depth buffer if the scene gets more complex.
-    projected.sort((a, b) => b.$1.compareTo(a.$1));
-    final points = Float32List(projected.length * 6);
-    final colors = Int32List(projected.length * 3);
+    _order.sort((a, b) => b.depth.compareTo(a.depth));
+    final points = Float32List(_order.length * 6);
+    final colors = Int32List(_order.length * 3);
     var i = 0;
-    for (final (_, a, b, c, (va, vb, vc)) in projected) {
+    for (final p in _order) {
+      final (va, vb, vc) = p.face;
       final j = i * 2;
-      points[j] = a.dx;
-      points[j + 1] = a.dy;
-      points[j + 2] = b.dx;
-      points[j + 3] = b.dy;
-      points[j + 4] = c.dx;
-      points[j + 5] = c.dy;
+      points[j] = p.a.dx;
+      points[j + 1] = p.a.dy;
+      points[j + 2] = p.b.dx;
+      points[j + 3] = p.b.dy;
+      points[j + 4] = p.c.dx;
+      points[j + 5] = p.c.dy;
       colors[i++] = (dark ? va.ink.night : va.ink.day).toARGB32();
       colors[i++] = (dark ? vb.ink.night : vb.ink.day).toARGB32();
       colors[i++] = (dark ? vc.ink.night : vc.ink.day).toARGB32();

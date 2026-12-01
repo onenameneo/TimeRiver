@@ -1,15 +1,24 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:prism_ui/card.dart' as prism;
+import 'package:prism_ui/card_surface.dart' as prism show PressLook;
 import 'package:prism_ui/chip.dart' as prism;
+import 'package:prism_ui/common_button.dart' as prism;
+import 'package:prism_ui/dialog.dart' as prism;
+import 'package:prism_ui/inherited.dart' as prism;
 import 'package:prism_ui/list_row.dart' as prism;
+import 'package:prism_ui/navigation_dock.dart' as prism show ElasticPress;
+import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/shape.dart' as prism;
 import 'package:prism_ui/sheet.dart' as prism;
+import 'package:prism_ui/typography.dart' as prism;
 
 import 'river_model.dart';
 import 'river_ui.dart';
+import 'unfold_group.dart';
 
 class TimerDraft {
   String? categoryId, subcategoryId, goalId;
@@ -80,110 +89,131 @@ class _TimerStartFormState extends State<TimerStartForm> {
     final store = widget.store;
     final draft = widget.draft;
     final goals = store.goals.where((g) => g.completedAt == null).toList();
-    return _FormBody(
+    final colors = Theme.of(context).colorScheme;
+    return RiverFormBody(
       title: '开始记录',
       busy: _busy,
+      dirty: draft.categoryId != null,
       error: _error,
       onClose: () {
         draft.clear();
         Navigator.pop(context);
       },
-      action: riverButton(
-        context,
-        label: _busy ? '正在保存' : '开始计时',
-        icon: CupertinoIcons.play_fill,
-        onPressed: draft.categoryId == null || _busy ? null : _start,
-      ),
+      actionLabel: '开始计时',
+      onAction: draft.categoryId == null || _busy ? null : _start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final minWidth = MediaQuery.textScalerOf(context).scale(15) > 22
-                ? 130
-                : 84;
-            final count = ((constraints.maxWidth + 8) / (minWidth + 8))
-                .floor()
-                .clamp(1, 5);
-            final width = (constraints.maxWidth - 8 * (count - 1)) / count;
-            return Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final category in store.categories)
-                  SizedBox(
-                    width: width,
-                    child: Semantics(
-                      selected: draft.categoryId == category.id,
-                      child: prism.Card(
-                        isSelected: draft.categoryId == category.id,
-                        fillsSelection: true,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 6,
-                        ),
-                        onPressed: _busy
-                            ? null
-                            : () {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  draft.categoryId = category.id;
-                                  draft.subcategoryId = null;
-                                });
-                              },
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 56),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                categoryIcon(category.symbol),
-                                color: category.color.tint(context),
-                                size: 23,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                category.title,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
+        RiverCard(
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final minWidth = MediaQuery.textScalerOf(context).scale(15) > 22
+                  ? 130
+                  : 84;
+              final count = ((constraints.maxWidth + 8) / (minWidth + 8))
+                  .floor()
+                  .clamp(1, 5);
+              final width = (constraints.maxWidth - 8 * (count - 1)) / count;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final category in store.categories)
+                    SizedBox(
+                      width: width,
+                      child: Semantics(
+                        selected: draft.categoryId == category.id,
+                        child: prism.PressSurface(
+                          fill: draft.categoryId == category.id
+                              ? colors.primaryContainer
+                              : colors.surfaceContainerHighest,
+                          shape: prism.AppShape.md,
+                          look: prism.PressLook.tint,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    draft.categoryId = category.id;
+                                    draft.subcategoryId = null;
+                                  });
+                                },
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 56),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    draft.categoryId == category.id
+                                        ? Icons.check_rounded
+                                        : categoryIcon(category.symbol),
+                                    color: draft.categoryId == category.id
+                                        ? colors.onPrimaryContainer
+                                        : category.color.tint(context),
+                                    size: 23,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  category.title,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.bodyLarge
+                                      ?.copyWith(
+                                        color: draft.categoryId == category.id
+                                            ? colors.onPrimaryContainer
+                                            : colors.onSurface,
+                                      ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
+                ],
+              );
+            },
+          ),
+        ),
+        if (draft.categoryId != null)
+          RiverCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 16,
+              children: [
+                _chips(
+                  context,
+                  label: '细分活动',
+                  empty: '不细分',
+                  value: draft.subcategoryId,
+                  values: [
+                    for (final s in store.subcategories.where(
+                      (s) => s.categoryId == draft.categoryId,
+                    ))
+                      (s.id, s.title),
+                  ],
+                  onChange: _busy
+                      ? null
+                      : (id) => setState(() => draft.subcategoryId = id),
+                ),
+                if (goals.isNotEmpty)
+                  _chips(
+                    context,
+                    label: '关联目标',
+                    empty: '不关联',
+                    value: draft.goalId,
+                    values: [for (final g in goals) (g.id, g.title)],
+                    onChange: _busy
+                        ? null
+                        : (id) => setState(() => draft.goalId = id),
                   ),
               ],
-            );
-          },
-        ),
-        if (draft.categoryId != null) ...[
-          _chips(
-            context,
-            label: '细分活动',
-            empty: '不细分',
-            value: draft.subcategoryId,
-            values: [
-              for (final s in store.subcategories.where(
-                (s) => s.categoryId == draft.categoryId,
-              ))
-                (s.id, s.title),
-            ],
-            onChange: _busy
-                ? null
-                : (id) => setState(() => draft.subcategoryId = id),
-          ),
-          if (goals.isNotEmpty)
-            _chips(
-              context,
-              label: '关联目标',
-              empty: '不关联',
-              value: draft.goalId,
-              values: [for (final g in goals) (g.id, g.title)],
-              onChange: _busy
-                  ? null
-                  : (id) => setState(() => draft.goalId = id),
             ),
-        ],
+          ),
       ],
     );
   }
@@ -207,7 +237,11 @@ class EntryForm extends StatefulWidget {
 class _EntryFormState extends State<EntryForm> {
   String? _categoryId, _subcategoryId, _goalId, _saveError;
   late DateTime _start, _end;
+  late final (String?, String?, String?, DateTime, DateTime) _original;
   bool _busy = false;
+
+  (String?, String?, String?, DateTime, DateTime) get _values =>
+      (_categoryId, _subcategoryId, _goalId, _start, _end);
 
   @override
   void initState() {
@@ -224,6 +258,7 @@ class _EntryFormState extends State<EntryForm> {
     _categoryId = entry?.categoryId;
     _subcategoryId = entry?.subcategoryId;
     _goalId = entry?.goalId;
+    _original = _values;
   }
 
   String? get _error => widget.store.entryError(
@@ -302,83 +337,130 @@ class _EntryFormState extends State<EntryForm> {
           b.completedAt == null ? 0 : 1,
         ),
       );
-    return _FormBody(
+    final category = store.categories
+        .where((item) => item.id == _categoryId)
+        .firstOrNull;
+    final subcategories = category == null
+        ? const <ActivitySubcategory>[]
+        : store.subcategories
+              .where((item) => item.categoryId == category.id)
+              .toList();
+    final subcategory = subcategories
+        .where((item) => item.id == _subcategoryId)
+        .firstOrNull;
+    final goal = goals.where((item) => item.id == _goalId).firstOrNull;
+    Widget picker({
+      required String label,
+      required String hint,
+      String? value,
+      required List<RiverFormChoice> choices,
+    }) => RiverFormPicker(
+      label: label,
+      hint: hint,
+      value: value,
+      choices: choices,
+      enabled: !_busy,
+    );
+    return RiverFormBody(
       title: widget.entry == null ? '补记' : '编辑记录',
       busy: _busy,
+      dirty: _values != _original,
       onClose: () => Navigator.pop(context),
-      error: _saveError ?? _error,
-      action: riverButton(
-        context,
-        label: _busy ? '正在保存' : '保存',
-        onPressed: _error == null && !_busy ? _save : null,
-      ),
+      error: _saveError,
+      actionLabel: '保存',
+      onAction: _error == null && !_busy ? _save : null,
       children: [
-        _chips(
-          context,
-          label: '大类',
-          empty: '选择分类',
-          value: _categoryId,
-          values: [for (final c in store.categories) (c.id, c.title)],
-          onChange: _busy
-              ? null
-              : (id) => setState(() {
-                  _categoryId = id;
-                  _subcategoryId = null;
-                  _saveError = null;
-                }),
-        ),
-        if (_categoryId != null)
-          _chips(
-            context,
-            label: '子类（可选）',
-            empty: '不细分',
-            value: _subcategoryId,
-            values: [
-              for (final s in store.subcategories.where(
-                (s) => s.categoryId == _categoryId,
-              ))
-                (s.id, s.title),
-            ],
-            onChange: _busy
-                ? null
-                : (id) => setState(() {
-                    _subcategoryId = id;
-                    _saveError = null;
-                  }),
-          ),
-        for (final (title, date, start) in [
-          ('开始', _start, true),
-          ('结束', _end, false),
-        ])
-          prism.Card(
-            padding: EdgeInsets.zero,
-            onPressed: _busy ? null : () => _pickTime(start),
-            child: prism.ListRow(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              title: Text(title),
-              subtitle: Text('${yearDate(date)} ${clockTime(date)}'),
-              trailing: const Icon(CupertinoIcons.calendar, size: 18),
+        RiverFormGroup(
+          children: [
+            picker(
+              label: '大类',
+              hint: '必填',
+              value: category?.title,
+              choices: [
+                for (final item in store.categories)
+                  RiverFormChoice(
+                    item.title,
+                    item.id == _categoryId,
+                    () => setState(() {
+                      _categoryId = item.id;
+                      _subcategoryId = null;
+                      _saveError = null;
+                    }),
+                  ),
+              ],
             ),
-          ),
+            if (subcategories.isNotEmpty)
+              picker(
+                label: '子类',
+                hint: '可选',
+                value:
+                    subcategory?.title ?? (_categoryId == null ? null : '不细分'),
+                choices: [
+                  RiverFormChoice(
+                    '不细分',
+                    _subcategoryId == null,
+                    () => setState(() {
+                      _subcategoryId = null;
+                      _saveError = null;
+                    }),
+                  ),
+                  for (final item in subcategories)
+                    RiverFormChoice(
+                      item.title,
+                      item.id == _subcategoryId,
+                      () => setState(() {
+                        _subcategoryId = item.id;
+                        _saveError = null;
+                      }),
+                    ),
+                ],
+              ),
+            for (final (label, date, start) in [
+              ('开始', _start, true),
+              ('结束', _end, false),
+            ])
+              RiverFormRow(
+                label: label,
+                value: '${yearDate(date)} ${clockTime(date)}',
+                onPressed: _busy ? null : () => _pickTime(start),
+              ),
+            if (goals.isNotEmpty)
+              picker(
+                label: '关联目标',
+                hint: '可选',
+                value: goal?.title,
+                choices: [
+                  RiverFormChoice(
+                    '不关联',
+                    _goalId == null,
+                    () => setState(() {
+                      _goalId = null;
+                      _saveError = null;
+                    }),
+                  ),
+                  for (final item in goals)
+                    RiverFormChoice(
+                      item.completedAt == null
+                          ? item.title
+                          : '${item.title}（已完成）',
+                      item.id == _goalId,
+                      () => setState(() {
+                        _goalId = item.id;
+                        _saveError = null;
+                      }),
+                    ),
+                ],
+              ),
+          ],
+        ),
         if (_end.isAfter(_start))
-          Text('时长 · ${durationLabel(_end.difference(_start).inSeconds)}'),
-        if (goals.isNotEmpty)
-          _chips(
-            context,
-            label: '关联目标（可选）',
-            empty: '不关联',
-            value: _goalId,
-            values: [
-              for (final g in goals)
-                (g.id, g.completedAt == null ? g.title : '${g.title}（已完成）'),
-            ],
-            onChange: _busy
-                ? null
-                : (id) => setState(() {
-                    _goalId = id;
-                    _saveError = null;
-                  }),
+          Text(
+            '时长 · ${durationLabel(_end.difference(_start).inSeconds)}',
+            style: riverMuted(context),
           ),
+        // The check stays disabled for an invalid range; explain it without alarm.
+        if (_categoryId != null && _error != null)
+          Text(_error!, style: riverMuted(context)),
       ],
     );
   }
@@ -403,11 +485,7 @@ Widget _chips(
     children: [
       Text(
         label,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: riverMuted(context)?.copyWith(fontWeight: FontWeight.w600),
       ),
       const SizedBox(height: 8),
       Wrap(
@@ -422,74 +500,402 @@ Widget _chips(
   );
 }
 
-class _FormBody extends StatelessWidget {
-  const _FormBody({
+class RiverFormBody extends StatefulWidget {
+  const RiverFormBody({
+    super.key,
     required this.title,
     required this.busy,
     required this.onClose,
-    required this.action,
+    required this.actionLabel,
+    required this.onAction,
     required this.children,
+    required this.dirty,
     this.error,
+    this.formKey,
   });
   final String title;
-  final bool busy;
+  final bool busy, dirty;
   final VoidCallback onClose;
-  final Widget action;
+  final String actionLabel;
+  final VoidCallback? onAction;
   final List<Widget> children;
   final String? error;
+  final GlobalKey<FormState>? formKey;
+
+  @override
+  State<RiverFormBody> createState() => _RiverFormBodyState();
+}
+
+class _RiverFormBodyState extends State<RiverFormBody> {
+  bool _confirming = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final dismiss = prism.SheetDismissScope.of(context);
+    if (dismiss != null) dismiss.value = _requestClose;
+  }
+
+  Future<void> _requestClose() async {
+    if (!mounted || widget.busy || _confirming) return;
+    if (!widget.dirty) {
+      widget.onClose();
+      return;
+    }
+    _confirming = true;
+    try {
+      final result = await prism.showFloatingDialog<bool>(
+        context: context,
+        child: Builder(
+          builder: (context) => prism.AlertDialog(
+            title: '有未保存的更改',
+            destructive: widget.onAction == null,
+            actions: [
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('继续编辑'),
+              ),
+              prism.TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('放弃更改'),
+              ),
+              if (widget.onAction != null)
+                prism.TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(widget.actionLabel),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || widget.busy) return;
+      if (result == true) widget.onAction?.call();
+      if (result == false) widget.onClose();
+    } finally {
+      _confirming = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final content = ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        for (final child in widget.children)
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: child),
+        if (widget.error case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Text(error, style: TextStyle(color: colors.error)),
+          ),
+      ],
+    );
     return PopScope(
-      canPop: !busy,
+      canPop: !widget.busy && !widget.dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _requestClose();
+      },
+      // The sheet sits on the page surface; a group card is the next step up,
+      // so the fill separates it without a shadow.
       child: Material(
-        color: theme.colorScheme.surface,
+        type: MaterialType.transparency,
         child: SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: Column(
-              children: [
-                Row(
+          child: Column(
+            children: [
+              // The sheet's pull indicator; Prism's own forms don't draw one.
+              ExcludeSemantics(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 8),
+                  decoration: BoxDecoration(
+                    color: colors.onSurfaceVariant.withValues(alpha: .4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(
                   children: [
+                    riverRoundButton(
+                      context,
+                      icon: CupertinoIcons.xmark,
+                      label: '关闭',
+                      onPressed: widget.busy ? null : _requestClose,
+                    ),
                     Expanded(
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      child: Center(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: busy ? null : onClose,
-                      icon: const Icon(CupertinoIcons.xmark),
+                    riverRoundButton(
+                      context,
+                      label: widget.actionLabel,
+                      prominent: true,
+                      onPressed: widget.busy ? null : widget.onAction,
+                      child: widget.busy
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            )
+                          : const Icon(Icons.check_rounded, size: 22),
                     ),
                   ],
                 ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    children: [
-                      for (final component in children)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: component,
-                        ),
-                      if (error != null)
-                        Text(
-                          error!,
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: double.infinity, child: action),
-              ],
-            ),
+              ),
+              Expanded(
+                child: widget.formKey == null
+                    ? content
+                    : Form(key: widget.formKey, child: content),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A sheet's fields, grouped on one card with a divider between rows.
+class RiverFormGroup extends StatelessWidget {
+  const RiverFormGroup({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => RiverGroup(children: children);
+}
+
+/// A label with its chosen value or hint on the right; tapping opens a picker.
+class RiverFormRow extends StatelessWidget {
+  const RiverFormRow({
+    super.key,
+    required this.label,
+    this.value,
+    this.hint,
+    this.onPressed,
+    this.hasFollowingContent = false,
+  });
+
+  final String label;
+  final String? value, hint;
+  final VoidCallback? onPressed;
+  final bool hasFollowingContent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = value ?? hint;
+    return prism.PressSurface(
+      fill: riverSheetCardColor(context),
+      shape: riverGroupRowShape(
+        context,
+        hasFollowingContent: hasFollowingContent,
+      ),
+      look: prism.PressLook.tint,
+      onPressed: onPressed,
+      child: prism.ListRow(
+        minHeight: riverRowHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        title: Text(
+          label,
+          style: theme.textTheme.bodyLarge?.copyWith(color: colors.onSurface),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            if (text != null)
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: riverListSubtitle(context).copyWith(
+                    color: value == null
+                        ? colors.onSurfaceVariant
+                        : colors.onSurface,
+                  ),
+                ),
+              ),
+            if (onPressed != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One choice of a [RiverFormPicker].
+class RiverFormChoice {
+  const RiverFormChoice(this.label, this.selected, this.onPick);
+  final String label;
+  final bool selected;
+  final VoidCallback onPick;
+}
+
+/// A row that unfolds its choices in place, keeping the label visible.
+class RiverFormPicker extends StatefulWidget {
+  const RiverFormPicker({
+    super.key,
+    required this.label,
+    this.value,
+    this.hint,
+    required this.choices,
+    this.enabled = true,
+  });
+
+  final String label;
+  final String? value, hint;
+  final List<RiverFormChoice> choices;
+  final bool enabled;
+
+  @override
+  State<RiverFormPicker> createState() => _RiverFormPickerState();
+}
+
+class _RiverFormPickerState extends State<RiverFormPicker> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final choices = _open
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final choice in widget.choices)
+                  prism.Chip(
+                    label: choice.label,
+                    selected: choice.selected,
+                    onPressed: () {
+                      choice.onPick();
+                      setState(() => _open = false);
+                    },
+                  ),
+              ],
+            ),
+          )
+        : const SizedBox(width: double.infinity);
+    return Semantics(
+      expanded: _open,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RiverFormRow(
+            label: widget.label,
+            value: widget.value,
+            hint: widget.hint,
+            hasFollowingContent: _open,
+            onPressed: widget.enabled
+                ? () => setState(() => _open = !_open)
+                : null,
+          ),
+          if (reduce)
+            choices
+          else
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: choices,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A label with the field's text right-aligned, keeping the row rhythm.
+class RiverFormField extends StatelessWidget {
+  const RiverFormField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.validator,
+    this.enabled = true,
+    this.autofocus = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.onChanged,
+    this.onSubmitted,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String? hint;
+  final FormFieldValidator<String>? validator;
+  final bool enabled, autofocus;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = theme.textTheme.bodyLarge?.copyWith(color: colors.onSurface);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(label, style: style),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextFormField(
+              controller: controller,
+              enabled: enabled,
+              autofocus: autofocus,
+              keyboardType: keyboardType,
+              textInputAction: textInputAction,
+              validator: validator,
+              onChanged: onChanged,
+              onFieldSubmitted: onSubmitted,
+              textAlign: TextAlign.end,
+              style: style,
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: style?.copyWith(color: colors.onSurfaceVariant),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                errorStyle: TextStyle(color: colors.error),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -498,9 +904,81 @@ class _FormBody extends StatelessWidget {
 String _saveMessage(Object error) =>
     error is RiverInputError ? error.message : '未能保存，填写内容已保留。请重试。';
 
-class CategoryManager extends StatelessWidget {
+Future<void> _confirmDelete(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required VoidCallback onDelete,
+}) => prism.showFloatingDialog<void>(
+  context: context,
+  child: Builder(
+    builder: (context) => prism.AlertDialog(
+      title: title,
+      destructive: true,
+      actions: [
+        prism.TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        prism.TextButton(
+          onPressed: () {
+            Navigator.pop(context);
+            onDelete();
+          },
+          child: const Text('删除'),
+        ),
+      ],
+      child: Text(message),
+    ),
+  ),
+);
+
+class CategoryManager extends StatefulWidget {
   const CategoryManager({super.key, required this.store});
   final RiverStore store;
+
+  @override
+  State<CategoryManager> createState() => _CategoryManagerState();
+}
+
+class _CategoryManagerState extends State<CategoryManager> {
+  final _openIds = <String>{};
+  final _groupKeys = <String, GlobalKey>{};
+
+  RiverStore get store => widget.store;
+
+  /// Brings a group whose header is above the viewport or below it back into
+  /// view; a header already in view stays put, so a group in the middle folds
+  /// where it is instead of jumping to the top first.
+  void _toggle(ActivityCategory category) {
+    _revealHeader(_groupKeys[category.id]?.currentContext);
+    setState(() {
+      if (!_openIds.remove(category.id)) _openIds.add(category.id);
+    });
+  }
+
+  void _revealHeader(BuildContext? target) {
+    final render = target?.findRenderObject();
+    if (target == null || render == null) return;
+    final scrollable = Scrollable.maybeOf(target);
+    final viewport = RenderAbstractViewport.maybeOf(render);
+    final position = scrollable?.position;
+    if (viewport == null ||
+        position == null ||
+        !position.hasContentDimensions) {
+      return;
+    }
+    final headerHeight = (target.widget as UnfoldGroupSliver).headerHeight;
+    final top = viewport.getOffsetToReveal(render, 0).offset;
+    final bottom = top + headerHeight;
+    final viewTop = position.pixels;
+    final viewBottom = viewTop + position.viewportDimension;
+    if (top >= viewTop && bottom <= viewBottom) return;
+    final next = top < viewTop ? top : bottom - position.viewportDimension + 24;
+    position.jumpTo(
+      next.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => RiverPage(
@@ -508,7 +986,7 @@ class CategoryManager extends StatelessWidget {
     actions: [
       Padding(
         padding: const EdgeInsets.only(right: 16),
-        child: riverIconButton(
+        child: riverRoundButton(
           context,
           label: '添加分类',
           icon: Icons.add_rounded,
@@ -520,47 +998,80 @@ class CategoryManager extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         final categories = store.categories;
-        final children = store.subcategories;
-        final colors = Theme.of(context).colorScheme;
-        final own = {
+        final subs = {
           for (final c in categories)
-            c.id: children.where((s) => s.categoryId == c.id).toList(),
+            c.id: store.subcategories
+                .where((item) => item.categoryId == c.id)
+                .toList(),
         };
+        final gutter = riverPageGutter(context);
+        final scaler = MediaQuery.textScalerOf(context);
+        double lineHeight(prism.AppTextStyle style) =>
+            (scaler.scale(style.size) * style.leading / style.size)
+                .ceilToDouble();
+        final titleHeight = lineHeight(prism.AppTextStyle.body);
+        final subtitleHeight = lineHeight(prism.AppTextStyle.subheadline);
+        final headerHeight = math.max(
+          68.0,
+          20 + titleHeight + 2 + subtitleHeight,
+        );
+        final itemHeight = math.max(72.0, 28 + 2 * titleHeight);
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-              children: [
-                for (final c in categories) ...[
-                  RiverExpansion(
-                    key: PageStorageKey(c.id),
-                    label: c.title,
-                    leading: categoryMark(context, c),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final s in own[c.id]!)
-                          prism.ListRow(
-                            padding: const EdgeInsets.only(left: 20, right: 20),
-                            title: Text(s.title),
+            child: CustomScrollView(
+              slivers: [
+                // Pinned so an expanded group's header settles under the page
+                // title instead of sliding behind it.
+                PinnedHeaderSliver(
+                  child: SizedBox(height: riverPageTopInset(context)),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      for (final category in categories)
+                        UnfoldGroupSliver(
+                          key: _groupKeys.putIfAbsent(
+                            category.id,
+                            GlobalKey.new,
                           ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: _SubcategoryField(
-                            store: store,
-                            categoryId: c.id,
+                          expanded: _openIds.contains(category.id),
+                          onToggle: () => _toggle(category),
+                          headerHeight: headerHeight,
+                          itemExtent: itemHeight,
+                          itemCount: subs[category.id]!.length + 1,
+                          columns: 2,
+                          headerBuilder: (context, header) => _CategoryHeader(
+                            category: category,
+                            count: subs[category.id]!.length,
                           ),
+                          trailingBuilder: (context, header) =>
+                              _CategoryTrailing(
+                                unfold: header.unfold,
+                                onToggle: () => _toggle(category),
+                                onEdit: () => _editCategory(context, category),
+                              ),
+                          itemBuilder: (context, index) {
+                            final items = subs[category.id]!;
+                            if (index == items.length) {
+                              return _ActionTile(
+                                icon: Icons.add_rounded,
+                                label: '添加子类',
+                                onPressed: () =>
+                                    _addSubcategory(context, category),
+                              );
+                            }
+                            final item = items[index];
+                            return _SubcategoryTile(
+                              title: item.title,
+                              onPressed: () =>
+                                  _editSubcategory(context, category, item),
+                            );
+                          },
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                ],
-                const SizedBox(height: 8),
-                Text(
-                  '展开分类，查看或添加子类。',
-                  style: TextStyle(color: colors.onSurfaceVariant),
                 ),
               ],
             ),
@@ -569,86 +1080,269 @@ class CategoryManager extends StatelessWidget {
       },
     ),
   );
-}
 
-class _SubcategoryField extends StatefulWidget {
-  const _SubcategoryField({required this.store, required this.categoryId});
-  final RiverStore store;
-  final String categoryId;
+  Future<void> _addSubcategory(
+    BuildContext context,
+    ActivityCategory category,
+  ) => showRiverForm(
+    context,
+    _SubcategoryForm(store: store, category: category),
+  );
 
-  @override
-  State<_SubcategoryField> createState() => _SubcategoryFieldState();
-}
+  Future<void> _editCategory(BuildContext context, ActivityCategory category) =>
+      showRiverForm(context, _CategoryForm(store: store, category: category));
 
-class _SubcategoryFieldState extends State<_SubcategoryField> {
-  final _text = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _save() async {
-    if (_busy || _text.text.trim().isEmpty) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.store.addSubcategory(widget.categoryId, _text.text);
-      if (mounted) _text.clear();
-    } catch (error) {
-      if (mounted) _error = _saveMessage(error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    controller: _text,
-    enabled: !_busy,
-    textInputAction: TextInputAction.done,
-    onSubmitted: (_) => _save(),
-    decoration: InputDecoration(
-      labelText: '添加子类',
-      errorText: _error,
-      suffixIcon: IconButton(
-        tooltip: '添加子类',
-        onPressed: _busy ? null : _save,
-        icon: const Icon(CupertinoIcons.plus_circle_fill),
-      ),
+  Future<void> _editSubcategory(
+    BuildContext context,
+    ActivityCategory category,
+    ActivitySubcategory subcategory,
+  ) => showRiverForm(
+    context,
+    _SubcategoryForm(
+      store: store,
+      category: category,
+      subcategory: subcategory,
     ),
   );
 }
 
-class _CategoryForm extends StatefulWidget {
-  const _CategoryForm({required this.store});
-  final RiverStore store;
+/// A category's summary row, as the proxy page's group cards are laid out.
+class _CategoryHeader extends StatelessWidget {
+  const _CategoryHeader({required this.category, required this.count});
+
+  final ActivityCategory category;
+  final int count;
 
   @override
-  State<_CategoryForm> createState() => _CategoryFormState();
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        spacing: 12,
+        children: [
+          categoryMark(context, category),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  category.title,
+                  style: riverListTitle(context)
+                      .copyWith(fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  count == 0 ? '还没有子类' : '$count 个子类',
+                  style: riverListSubtitle(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _CategoryFormState extends State<_CategoryForm> {
+/// The group's own controls: unfold, and edit the category the header names.
+class _CategoryTrailing extends StatelessWidget {
+  const _CategoryTrailing({
+    required this.unfold,
+    required this.onToggle,
+    required this.onEdit,
+  });
+
+  final Animation<double> unfold;
+  final VoidCallback onToggle;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          _RoundButton(
+            label: '展开',
+            decorative: true,
+            onPressed: onToggle,
+            child: RotationTransition(
+              turns: unfold.drive(UnfoldMotion.playTurns),
+              child: Icon(
+                Icons.play_arrow_rounded,
+                size: 26,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          _RoundButton(
+            label: '编辑分类',
+            onPressed: onEdit,
+            child: Icon(
+              Icons.edit_rounded,
+              size: 24,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A round control that answers with the same spring as the page's round
+/// buttons. A [decorative] one leaves the tap's semantics and focus to the
+/// row that already carries them.
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.label,
+    required this.onPressed,
+    required this.child,
+    this.decorative = false,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final Widget child;
+  final bool decorative;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final button = prism.ElasticPress(
+      enabled: !MediaQuery.disableAnimationsOf(context),
+      child: prism.PressSurface(
+        fill: colors.surfaceContainerHighest,
+        shape: prism.AppShape.all(prism.AppCorner.full),
+        look: prism.PressLook.tint,
+        minimum: const BoxConstraints.tightFor(width: 40, height: 40),
+        onPressed: onPressed,
+        child: child,
+      ),
+    );
+    if (decorative) {
+      return ExcludeFocus(child: ExcludeSemantics(child: button));
+    }
+    return Tooltip(
+      message: label,
+      child: Semantics(button: true, label: label, child: button),
+    );
+  }
+}
+
+class _SubcategoryTile extends StatelessWidget {
+  const _SubcategoryTile({required this.title, required this.onPressed});
+  final String title;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return prism.PressSurface(
+      fill: colors.surfaceContainerHighest,
+      shape: prism.AppShape.lg,
+      look: prism.PressLook.tint,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: riverListTitle(context)
+                    .copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+            ExcludeSemantics(
+              child: Icon(
+                Icons.edit_rounded,
+                size: 20,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return prism.PressSurface(
+      fill: colors.surfaceContainerHighest,
+      foreground: colors.onSurfaceVariant,
+      shape: prism.AppShape.lg,
+      look: prism.PressLook.tint,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          spacing: 8,
+          children: [
+            Icon(icon, size: 20),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: riverListTitle(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SubcategoryForm extends StatefulWidget {
+  const _SubcategoryForm({
+    required this.store,
+    required this.category,
+    this.subcategory,
+  });
+  final RiverStore store;
+  final ActivityCategory category;
+  final ActivitySubcategory? subcategory;
+
+  @override
+  State<_SubcategoryForm> createState() => _SubcategoryFormState();
+}
+
+class _SubcategoryFormState extends State<_SubcategoryForm> {
   final _name = TextEditingController();
-  String _symbol = 'circle.grid.2x2.fill';
-  RiverColor _color = RiverColor.mint;
   bool _busy = false;
   String? _error;
-  static const _symbols = [
-    ('通用', 'circle.grid.2x2.fill'),
-    ('工作', 'briefcase'),
-    ('学习', 'book'),
-    ('健康', 'heart'),
-    ('自然', 'leaf'),
-    ('创作', 'paintbrush'),
-    ('运动', 'figure.walk'),
-    ('音乐', 'music.note'),
-  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _name.text = widget.subcategory?.title ?? '';
+  }
 
   Future<void> _save() async {
     if (_busy || _name.text.trim().isEmpty) return;
@@ -657,7 +1351,42 @@ class _CategoryFormState extends State<_CategoryForm> {
       _error = null;
     });
     try {
-      await widget.store.addCategory(_name.text, _symbol, _color);
+      final subcategory = widget.subcategory;
+      if (subcategory == null) {
+        await widget.store.addSubcategory(widget.category.id, _name.text);
+      } else {
+        await widget.store.updateSubcategory(subcategory.id, _name.text);
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _saveMessage(error);
+        });
+      }
+    }
+  }
+
+  Future<void> _delete() async {
+    final subcategory = widget.subcategory;
+    if (subcategory == null || _busy) return;
+    await _confirmDelete(
+      context,
+      title: '删除「${subcategory.title}」？',
+      message: '已有记录的子类不能删除。',
+      onDelete: () => _deleteNow(subcategory),
+    );
+  }
+
+  Future<void> _deleteNow(ActivitySubcategory subcategory) async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.store.deleteSubcategory(subcategory.id);
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
@@ -676,60 +1405,226 @@ class _CategoryFormState extends State<_CategoryForm> {
   }
 
   @override
-  Widget build(BuildContext context) => _FormBody(
-    title: '添加分类',
+  Widget build(BuildContext context) => RiverFormBody(
+    title: widget.subcategory == null ? '添加子类' : '编辑子类',
     busy: _busy,
+    dirty: _name.text.trim() != (widget.subcategory?.title ?? ''),
     error: _error,
     onClose: () => Navigator.pop(context),
-    action: riverButton(
-      context,
-      label: '保存',
-      onPressed: _busy || _name.text.trim().isEmpty ? null : _save,
-    ),
+    actionLabel: widget.subcategory == null ? '添加' : '保存',
+    onAction: _busy || _name.text.trim().isEmpty ? null : _save,
     children: [
-      TextField(
-        controller: _name,
-        enabled: !_busy,
-        onChanged: (_) => setState(() => _error = null),
-        onSubmitted: (_) => _save(),
-        decoration: const InputDecoration(labelText: '分类名称'),
+      Text(
+        widget.subcategory == null
+            ? '添加到「${widget.category.title}」'
+            : '属于「${widget.category.title}」',
+        style: riverMuted(context),
       ),
-      const Text('图标'),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      RiverFormGroup(
         children: [
-          for (final (label, symbol) in _symbols)
-            IconButton.filledTonal(
-              tooltip: label,
-              isSelected: symbol == _symbol,
-              onPressed: _busy ? null : () => setState(() => _symbol = symbol),
-              icon: Icon(categoryIcon(symbol)),
-              selectedIcon: Icon(
-                categoryIcon(symbol),
-                color: _color.tint(context),
-              ),
-            ),
+          RiverFormField(
+            label: '名称',
+            hint: '必填',
+            controller: _name,
+            enabled: !_busy,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) => _save(),
+          ),
         ],
       ),
-      const Text('颜色'),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final color in RiverColor.values)
-            IconButton(
-              tooltip: color.label,
-              isSelected: color == _color,
-              onPressed: _busy ? null : () => setState(() => _color = color),
-              icon: Icon(Icons.circle, color: color.tint(context)),
-              selectedIcon: Icon(
-                CupertinoIcons.check_mark_circled_solid,
-                color: color.tint(context),
-              ),
+      if (widget.subcategory != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: prism.TextButton(
+            style: prism.ButtonStyle.from(
+              foregroundColor: Theme.of(context).colorScheme.error,
             ),
+            onPressed: _busy ? null : _delete,
+            child: const Text('删除子类'),
+          ),
+        ),
+    ],
+  );
+}
+
+class _CategoryForm extends StatefulWidget {
+  const _CategoryForm({required this.store, this.category});
+  final RiverStore store;
+  final ActivityCategory? category;
+
+  @override
+  State<_CategoryForm> createState() => _CategoryFormState();
+}
+
+class _CategoryFormState extends State<_CategoryForm> {
+  final _name = TextEditingController();
+  late String _symbol;
+  late RiverColor _color;
+  bool _busy = false;
+  String? _error;
+  static const _symbols = [
+    ('通用', 'circle.grid.2x2.fill'),
+    ('工作', 'briefcase'),
+    ('电脑', 'laptopcomputer'),
+    ('学习', 'book'),
+    ('阅读', 'book.closed'),
+    ('健康', 'heart'),
+    ('自然', 'leaf'),
+    ('创作', 'paintbrush'),
+    ('运动', 'figure.run'),
+    ('散步', 'figure.walk'),
+    ('音乐', 'music.note'),
+    ('睡眠', 'moon.zzz'),
+    ('娱乐', 'gamecontroller'),
+    ('社交', 'person.2'),
+    ('饮食', 'fork.knife'),
+    ('通勤', 'tram.fill'),
+    ('生活', 'house'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final category = widget.category;
+    _name.text = category?.title ?? '';
+    _symbol = category?.symbol ?? _symbols.first.$2;
+    _color = category?.color ?? RiverColor.mint;
+  }
+
+  Future<void> _save() async {
+    if (_busy || _name.text.trim().isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final category = widget.category;
+      if (category == null) {
+        await widget.store.addCategory(_name.text, _symbol, _color);
+      } else {
+        await widget.store.updateCategory(
+          category.id,
+          name: _name.text,
+          symbol: _symbol,
+          color: _color,
+        );
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _saveMessage(error);
+        });
+      }
+    }
+  }
+
+  Future<void> _delete() async {
+    final category = widget.category;
+    if (category == null || _busy) return;
+    await _confirmDelete(
+      context,
+      title: '删除「${category.title}」？',
+      message: '子类会一并删除。已有记录的分类不能删除。',
+      onDelete: () => _deleteNow(category),
+    );
+  }
+
+  Future<void> _deleteNow(ActivityCategory category) async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.store.deleteCategory(category.id);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _saveMessage(error);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RiverFormBody(
+    title: widget.category == null ? '添加分类' : '编辑分类',
+    busy: _busy,
+    dirty:
+        _name.text.trim() != (widget.category?.title ?? '') ||
+        _symbol != (widget.category?.symbol ?? _symbols.first.$2) ||
+        _color != (widget.category?.color ?? RiverColor.mint),
+    error: _error,
+    onClose: () => Navigator.pop(context),
+    actionLabel: '保存',
+    onAction: _busy || _name.text.trim().isEmpty ? null : _save,
+    children: [
+      RiverFormGroup(
+        children: [
+          RiverFormField(
+            label: '分类名称',
+            hint: '必填',
+            controller: _name,
+            enabled: !_busy,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) => _save(),
+          ),
+          RiverFormPicker(
+            label: '图标',
+            value: _symbols
+                .firstWhere(
+                  (item) => item.$2 == _symbol,
+                  orElse: () => _symbols.first,
+                )
+                .$1,
+            choices: [
+              for (final (label, symbol) in _symbols)
+                RiverFormChoice(
+                  label,
+                  symbol == _symbol,
+                  () => setState(() => _symbol = symbol),
+                ),
+            ],
+            enabled: !_busy,
+          ),
+          RiverFormPicker(
+            label: '颜色',
+            value: _color.label,
+            choices: [
+              for (final color in RiverColor.values)
+                RiverFormChoice(
+                  color.label,
+                  color == _color,
+                  () => setState(() => _color = color),
+                ),
+            ],
+            enabled: !_busy,
+          ),
         ],
       ),
+      if (widget.category != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: prism.TextButton(
+            style: prism.ButtonStyle.from(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: _busy ? null : _delete,
+            child: const Text('删除分类'),
+          ),
+        ),
     ],
   );
 }
