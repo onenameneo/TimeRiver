@@ -8,6 +8,11 @@ import 'package:time_river/river_model.dart';
 
 const _prefix = String.fromEnvironment('SHOT_PREFIX', defaultValue: 'device');
 const _full = bool.fromEnvironment('SHOT_FULL', defaultValue: true);
+const _english = String.fromEnvironment('SHOT_LANG') == 'en';
+const _timeFlow = _english ? 'Time flow' : '时间流';
+const _review = _english ? 'Review' : '复盘';
+const _settings = _english ? 'Settings' : '设置';
+const _week = _english ? 'Week' : '周';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +25,12 @@ void main() {
       () => RiverStore.open(File('${folder.path}/river-v1.json')),
     ))!;
     addTearDown(store.dispose);
-    await tester.runAsync(() => _seed(store, DateTime.now()));
+    await tester.runAsync(() async {
+      await store.setLanguage(
+        _english ? RiverLanguage.english : RiverLanguage.simplifiedChinese,
+      );
+      await _seed(store, DateTime.now());
+    });
 
     await tester.pumpWidget(TimeRiverApp(store: store));
     await _settle(tester);
@@ -31,19 +41,19 @@ void main() {
     Finder tab(String label) =>
         find.descendant(of: dock, matching: find.text(label));
 
-    await tester.tap(tab('复盘'));
+    await tester.tap(tab(_review));
     await _settle(tester);
     await binding.takeScreenshot('$_prefix-review-day');
-    await tester.tap(find.text('周'));
+    await tester.tap(find.text(_week));
     await _settle(tester);
     await binding.takeScreenshot('$_prefix-review-week');
 
-    await tester.tap(tab('设置'));
+    await tester.tap(tab(_settings));
     await _settle(tester);
     await binding.takeScreenshot('$_prefix-settings');
 
     await tester.runAsync(() => store.setAppearance(RiverAppearance.dark));
-    await tester.tap(tab('时间流'));
+    await tester.tap(tab(_timeFlow));
     await _settle(tester);
     await binding.takeScreenshot('$_prefix-home-dark');
   });
@@ -111,6 +121,16 @@ Future<void> _seed(RiverStore store, DateTime now) async {
     end = start.subtract(const Duration(minutes: 5));
   }
 
-  await store.saveNote(TimePeriod.day.key(now), '下午完成了这周最重要的两件事，晚上留一点时间散步。');
-  await store.saveNote(TimePeriod.week.key(now), '这一周的工作块比较完整，阅读时间还可以再稳定一些。');
+  await store.saveNote(
+    TimePeriod.day.key(now),
+    _english
+        ? 'Finished the two most important things this afternoon and kept a little time for a walk.'
+        : '下午完成了这周最重要的两件事，晚上留一点时间散步。',
+  );
+  await store.saveNote(
+    TimePeriod.week.key(now),
+    _english
+        ? 'Work blocks felt solid this week; reading time could be steadier.'
+        : '这一周的工作块比较完整，阅读时间还可以再稳定一些。',
+  );
 }

@@ -31,20 +31,19 @@ Time River 是一款离线优先的时间记录与复盘应用，面向 iPhone�
 **个性化**
 
 - 浅色、深色或跟随系统；十种主题色与三档玻璃质感。
+- 界面支持简体中文与英文，可跟随系统。
 - 首页水景随当日记录上涨，闲置时回落；它只是风景，不改变任何记录或统计。
 - 适配 iPad 分屏与折叠设备。
-
-> 目前界面仅支持简体中文，英文界面在计划中。
 
 ## 截图
 
 | 时间流 | 复盘 | 设置 |
 | :---: | :---: | :---: |
-| <img src="docs/images/iphone-home.png" width="240" alt="时间流"> | <img src="docs/images/iphone-review.png" width="240" alt="复盘"> | <img src="docs/images/iphone-settings.png" width="240" alt="设置"> |
+| <img src="docs/images/zh/iphone-home.png" width="240" alt="时间流"> | <img src="docs/images/zh/iphone-review.png" width="240" alt="复盘"> | <img src="docs/images/zh/iphone-settings.png" width="240" alt="设置"> |
 
 | iPad | 深色外观 |
 | :---: | :---: |
-| <img src="docs/images/ipad-home.png" width="520" alt="iPad 上的 Time River"> | <img src="docs/images/iphone-home-dark.png" width="200" alt="深色外观"> |
+| <img src="docs/images/zh/ipad-home.png" width="520" alt="iPad 上的 Time River"> | <img src="docs/images/zh/iphone-home-dark.png" width="200" alt="深色外观"> |
 
 ## 项目状态
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Time River</string>
+    <string name="timer_channel">计时</string>
+    <string name="timer_running">正在计时</string>
+    <string name="timer_stop">结束</string>
+</resources>

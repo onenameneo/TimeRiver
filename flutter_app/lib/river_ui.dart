@@ -25,6 +25,7 @@ import 'package:prism_ui/surface.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 import 'package:prism_ui/typography.dart' as prism;
 
+import 'app_localizations.dart';
 import 'river_model.dart';
 
 /// Grouped list and form rows share one row height.
@@ -54,9 +55,6 @@ extension RiverColorTheme on RiverColor {
     };
     return riverToneOf(brightness, light, dark);
   }
-
-  String get label =>
-      const ['蓝色', '紫色', '暖橙', '薄荷', '粉色', '草绿', '靛蓝', '红色', '琥珀', '青色'][index];
 }
 
 ThemeData riverTheme(
@@ -629,18 +627,19 @@ Widget entryTile(
       .where((s) => s.id == entry.subcategoryId)
       .firstOrNull;
   final goal = store.goalFor(entry);
+  final l10n = AppLocalizations.of(context);
   final colors = Theme.of(context).colorScheme;
   final end = entry.endedAt;
   final label = subcategory == null
-      ? category.title
-      : '${category.title} · ${subcategory.title}';
+      ? l10n.category(category)
+      : '${l10n.category(category)} · ${l10n.subcategory(subcategory)}';
   final time = end == null
-      ? '正在计时 · ${clockTime(entry.startedAt)} 开始'
-      : entryDates(entry, end);
+      ? l10n.runningStartedAt(entry.startedAt)
+      : l10n.entryDates(entry.startedAt, end);
   final duration = end == null
       ? RiverElapsed(seconds: (now) => span.seconds(entry, runningAt: now))
       : Text(
-          durationLabel(span.seconds(entry)),
+          l10n.duration(span.seconds(entry)),
           style: riverListSubtitle(context).copyWith(
             fontWeight: FontWeight.w600,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -832,9 +831,10 @@ class _RiverElapsedState extends State<RiverElapsed> {
   @override
   Widget build(BuildContext context) {
     final seconds = widget.seconds(DateTime.now());
+    final l10n = AppLocalizations.of(context);
     return Text(
       timerLabel(seconds),
-      semanticsLabel: '已进行 ${durationLabel(seconds)}',
+      semanticsLabel: l10n.elapsed(duration: l10n.duration(seconds)),
       style:
           widget.style ??
           TextStyle(
@@ -853,9 +853,16 @@ double riverPageGutter(BuildContext context) =>
     wideLayout(context, MediaQuery.sizeOf(context).width) ? 24 : 16;
 
 void showSaveError(BuildContext context, Object error) {
+  final l10n = AppLocalizations.of(context);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(error is RiverInputError ? error.message : '未能保存，请重试。'),
+      content: Text(
+        error is RiverInputError
+            ? l10n.riverError(error)
+            : l10n.riverError(
+                const RiverInputError(RiverErrorCode.saveFailed),
+              ),
+      ),
     ),
   );
 }
@@ -922,54 +929,57 @@ class RiverUiLocalizations
 
   static const delegate = RiverUiLocalizations();
   @override
-  // The app ships Chinese copy, and Prism needs a delegate for any locale.
+  // Prism needs a delegate for any locale; English and Chinese are translated.
   bool isSupported(Locale locale) => true;
   @override
   Future<prism.UiLocalizations> load(Locale locale) =>
-      SynchronousFuture(_RiverChinese());
+      SynchronousFuture(_RiverUi(locale.languageCode == 'zh'));
   @override
   bool shouldReload(RiverUiLocalizations old) => false;
 }
 
-class _RiverChinese implements prism.UiLocalizations {
+class _RiverUi implements prism.UiLocalizations {
+  const _RiverUi(this.zh);
+  final bool zh;
+
   @override
-  String get back => '返回';
+  String get back => zh ? '返回' : 'Back';
   @override
-  String get cancel => '取消';
+  String get cancel => zh ? '取消' : 'Cancel';
   @override
-  String get clearSearch => '清除搜索';
+  String get clearSearch => zh ? '清除搜索' : 'Clear search';
   @override
-  String get close => '关闭';
+  String get close => zh ? '关闭' : 'Close';
   @override
-  String get copy => '复制';
+  String get copy => zh ? '复制' : 'Copy';
   @override
-  String get cut => '剪切';
+  String get cut => zh ? '剪切' : 'Cut';
   @override
-  String get dialog => '对话框';
+  String get dialog => zh ? '对话框' : 'Dialog';
   @override
-  String get hidePassword => '隐藏密码';
+  String get hidePassword => zh ? '隐藏密码' : 'Hide password';
   @override
-  String get more => '更多';
+  String get more => zh ? '更多' : 'More';
   @override
-  String get noSearchResults => '没有搜索结果';
+  String get noSearchResults => zh ? '没有搜索结果' : 'No results';
   @override
-  String get paste => '粘贴';
+  String get paste => zh ? '粘贴' : 'Paste';
   @override
-  String get reset => '重置';
+  String get reset => zh ? '重置' : 'Reset';
   @override
-  String get search => '搜索';
+  String get search => zh ? '搜索' : 'Search';
   @override
-  String get select => '选择';
+  String get select => zh ? '选择' : 'Select';
   @override
-  String get selectAll => '全选';
+  String get selectAll => zh ? '全选' : 'Select all';
   @override
-  String get showLess => '收起';
+  String get showLess => zh ? '收起' : 'Show less';
   @override
-  String get showMore => '展开';
+  String get showMore => zh ? '展开' : 'Show more';
   @override
-  String get showPassword => '显示密码';
+  String get showPassword => zh ? '显示密码' : 'Show password';
   @override
-  String get sort => '排序';
+  String get sort => zh ? '排序' : 'Sort';
   @override
-  String get submit => '提交';
+  String get submit => zh ? '提交' : 'Submit';
 }

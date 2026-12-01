@@ -5,12 +5,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/list_row.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 import 'package:prism_ui/view_scope.dart' as prism;
+import 'package:time_river/app_localizations.dart';
 import 'package:time_river/goals.dart';
 import 'package:time_river/insights.dart';
 import 'package:time_river/river_model.dart';
 import 'package:time_river/river_ui.dart';
 
+String shortDate(DateTime date) => '${date.month}月${date.day}日';
+
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.instance.platformDispatcher.localeTestValue =
+        const Locale('zh');
+  });
+
   late Directory directory;
   late RiverStore store;
   late DateTime now;
@@ -48,12 +56,20 @@ void main() {
           ),
         ),
       ),
+      locale: const Locale('zh'),
+      supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
         ...GlobalMaterialLocalizations.delegates,
+        AppLocalizations.delegate,
         RiverUiLocalizations.delegate,
       ],
       home: Scaffold(body: page),
     );
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
   }
 
   Future<void> tapAndSave(WidgetTester tester, Finder button) async {
@@ -104,7 +120,7 @@ void main() {
       await tapAndSave(tester, find.text('标记完成'));
       expect(store.goals.single.completedAt, isNotNull);
       expect(find.text('撤销完成'), findsOneWidget);
-      await tester.pageBack();
+      await back(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.text('已完成目标'));
       await tester.pumpAndSettle();
@@ -182,7 +198,7 @@ void main() {
       await tester.tapAt(top + const Offset(1.6, 8));
       await tester.pumpAndSettle();
       expect(find.text('记录明细'), findsOneWidget);
-      await tester.pageBack();
+      await back(tester);
       await tester.pumpAndSettle();
       final legend = find.text(category.title);
       await tester.ensureVisible(legend);
@@ -192,9 +208,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(prism.ListRow));
       expect(edited?.id, store.entries.single.id);
-      await tester.pageBack();
+      await back(tester);
       await tester.pumpAndSettle();
-      await tester.pageBack();
+      await back(tester);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('更多统计'));
       await tester.tap(find.text('更多统计'));
@@ -205,7 +221,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('本期投入'), findsOneWidget);
       expect(find.text('累计投入 1 小时 0 分'), findsOneWidget);
-      await tester.pageBack();
+      await back(tester);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('每日明细'));
       await tester.tap(find.text('每日明细'));

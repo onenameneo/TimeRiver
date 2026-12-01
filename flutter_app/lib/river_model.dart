@@ -21,7 +21,7 @@ enum RiverAppearance { system, light, dark }
 
 enum RiverGlass { none, standard, ultra }
 
-enum RiverLanguage { system, simplifiedChinese }
+enum RiverLanguage { system, simplifiedChinese, english }
 
 DateTime _date(Object? value) =>
     DateTime.fromMillisecondsSinceEpoch(value as int);
@@ -259,7 +259,7 @@ class RiverStore extends ChangeNotifier {
     return result;
   }
 
-  String? entryError({
+  RiverInputError? entryError({
     String? id,
     required String? categoryId,
     String? subcategoryId,
@@ -267,20 +267,34 @@ class RiverStore extends ChangeNotifier {
     required DateTime start,
     required DateTime end,
   }) {
-    if (!categories.any((c) => c.id == categoryId)) return '请选择大类';
+    if (!categories.any((c) => c.id == categoryId)) {
+      return const RiverInputError(RiverErrorCode.missingCategory);
+    }
     if (subcategoryId != null &&
         !subcategories.any(
           (c) => c.id == subcategoryId && c.categoryId == categoryId,
         )) {
-      return '请选择该大类下的子类';
+      return const RiverInputError(RiverErrorCode.wrongSubcategory);
     }
-    if (goalId != null && !goals.any((g) => g.id == goalId)) return '请选择有效的目标';
-    if (!end.isAfter(start)) return '结束时间必须晚于开始时间';
+    if (goalId != null && !goals.any((g) => g.id == goalId)) {
+      return const RiverInputError(RiverErrorCode.invalidGoal);
+    }
+    if (!end.isAfter(start)) {
+      return const RiverInputError(RiverErrorCode.endNotAfterStart);
+    }
     final now = _now();
-    if (end.isAfter(now)) return '结束时间不能在未来';
+    if (end.isAfter(now)) {
+      return const RiverInputError(RiverErrorCode.endInFuture);
+    }
     final conflict = _conflict(id, start, end, now);
     if (conflict != null) {
-      return '与“${conflict.title}”（${entryDates(conflict, now)}）重叠';
+      return RiverInputError(
+        RiverErrorCode.overlap,
+        categoryId: conflict.categoryId,
+        title: conflict.title,
+        start: conflict.startedAt,
+        end: conflict.endedAt ?? now,
+      );
     }
     return null;
   }
@@ -315,7 +329,7 @@ class RiverStore extends ChangeNotifier {
       start: start,
       end: end,
     );
-    if (error != null) throw RiverInputError(error);
+    if (error != null) throw error;
     final category = categories.firstWhere((c) => c.id == categoryId);
     return _withEntry(
       TimeEntry(
@@ -335,18 +349,18 @@ class RiverStore extends ChangeNotifier {
     String? subcategoryId,
     String? goalId,
   }) => _change(() {
-    if (active != null) throw const RiverInputError('已有记录正在计时');
+    if (active != null) throw const RiverInputError(RiverErrorCode.alreadyRunning);
     final category = categories.where((c) => c.id == categoryId).firstOrNull;
-    if (category == null) throw const RiverInputError('请选择大类');
+    if (category == null) throw const RiverInputError(RiverErrorCode.missingCategory);
     if (subcategoryId != null &&
         !subcategories.any(
           (c) => c.id == subcategoryId && c.categoryId == categoryId,
         )) {
-      throw const RiverInputError('请选择该大类下的子类');
+      throw const RiverInputError(RiverErrorCode.wrongSubcategory);
     }
     if (goalId != null &&
         !goals.any((g) => g.id == goalId && g.completedAt == null)) {
-      throw const RiverInputError('请选择未完成的目标');
+      throw const RiverInputError(RiverErrorCode.completedGoal);
     }
     return _withEntry(
       TimeEntry(
@@ -392,11 +406,11 @@ class RiverStore extends ChangeNotifier {
   Future<void> addCategory(String name, String symbol, RiverColor color) =>
       _change(() {
         final title = name.trim();
-        if (title.isEmpty) throw const RiverInputError('请输入分类名称');
+        if (title.isEmpty) throw const RiverInputError(RiverErrorCode.categoryNameRequired);
         if (categories.any(
           (c) => c.title.toLowerCase() == title.toLowerCase(),
         )) {
-          throw const RiverInputError('已有同名分类');
+          throw const RiverInputError(RiverErrorCode.categoryExists);
         }
         return {
           'categories': [
@@ -409,14 +423,14 @@ class RiverStore extends ChangeNotifier {
   Future<void> addSubcategory(String categoryId, String name) => _change(() {
     final title = name.trim();
     if (title.isEmpty || !categories.any((c) => c.id == categoryId)) {
-      throw const RiverInputError('请输入子类名称并选择大类');
+      throw const RiverInputError(RiverErrorCode.subcategoryRequired);
     }
     if (subcategories.any(
       (c) =>
           c.categoryId == categoryId &&
           c.title.toLowerCase() == title.toLowerCase(),
     )) {
-      throw const RiverInputError('已有同名子类');
+      throw const RiverInputError(RiverErrorCode.subcategoryExists);
     }
     return {
       'subcategories': [
@@ -434,12 +448,12 @@ class RiverStore extends ChangeNotifier {
   }) => _change(() {
     final previous = categories.where((c) => c.id == id).firstOrNull;
     final title = name.trim();
-    if (previous == null) throw const RiverInputError('找不到该分类');
-    if (title.isEmpty) throw const RiverInputError('请输入分类名称');
+    if (previous == null) throw const RiverInputError(RiverErrorCode.categoryMissing);
+    if (title.isEmpty) throw const RiverInputError(RiverErrorCode.categoryNameRequired);
     if (categories.any(
       (c) => c.id != id && c.title.toLowerCase() == title.toLowerCase(),
     )) {
-      throw const RiverInputError('已有同名分类');
+      throw const RiverInputError(RiverErrorCode.categoryExists);
     }
     return {
       'categories': [
@@ -457,11 +471,11 @@ class RiverStore extends ChangeNotifier {
 
   Future<void> deleteCategory(String id) => _change(() {
     if (!categories.any((c) => c.id == id)) {
-      throw const RiverInputError('找不到该分类');
+      throw const RiverInputError(RiverErrorCode.categoryMissing);
     }
-    if (categories.length <= 1) throw const RiverInputError('至少保留一个分类');
+    if (categories.length <= 1) throw const RiverInputError(RiverErrorCode.lastCategory);
     if (entries.any((e) => e.categoryId == id)) {
-      throw const RiverInputError('该分类已有记录，不能删除');
+      throw const RiverInputError(RiverErrorCode.categoryInUse);
     }
     return {
       'categories': [
@@ -478,15 +492,15 @@ class RiverStore extends ChangeNotifier {
   Future<void> updateSubcategory(String id, String name) => _change(() {
     final previous = subcategories.where((s) => s.id == id).firstOrNull;
     final title = name.trim();
-    if (previous == null) throw const RiverInputError('找不到该子类');
-    if (title.isEmpty) throw const RiverInputError('请输入子类名称');
+    if (previous == null) throw const RiverInputError(RiverErrorCode.subcategoryMissing);
+    if (title.isEmpty) throw const RiverInputError(RiverErrorCode.subcategoryNameRequired);
     if (subcategories.any(
       (s) =>
           s.categoryId == previous.categoryId &&
           s.id != id &&
           s.title.toLowerCase() == title.toLowerCase(),
     )) {
-      throw const RiverInputError('已有同名子类');
+      throw const RiverInputError(RiverErrorCode.subcategoryExists);
     }
     return {
       'subcategories': [
@@ -499,10 +513,10 @@ class RiverStore extends ChangeNotifier {
 
   Future<void> deleteSubcategory(String id) => _change(() {
     if (!subcategories.any((s) => s.id == id)) {
-      throw const RiverInputError('找不到该子类');
+      throw const RiverInputError(RiverErrorCode.subcategoryMissing);
     }
     if (entries.any((e) => e.subcategoryId == id)) {
-      throw const RiverInputError('该子类已有记录，不能删除');
+      throw const RiverInputError(RiverErrorCode.subcategoryInUse);
     }
     return {
       'subcategories': [
@@ -521,7 +535,7 @@ class RiverStore extends ChangeNotifier {
   }) => _change(() {
     final name = title.trim();
     if (name.isEmpty || dailyTargetMinutes < 1 || dailyTargetMinutes > 1440) {
-      throw const RiverInputError('请输入目标名称，并设置 1–1440 分钟的每日目标');
+      throw const RiverInputError(RiverErrorCode.goalFields);
     }
     final previous = goals.where((g) => g.id == id).firstOrNull;
     final goal = Goal(
@@ -587,28 +601,52 @@ class RiverStore extends ChangeNotifier {
   );
 }
 
+enum RiverErrorCode {
+  alreadyRunning,
+  missingCategory,
+  wrongSubcategory,
+  invalidGoal,
+  completedGoal,
+  endNotAfterStart,
+  endInFuture,
+  overlap,
+  categoryNameRequired,
+  categoryExists,
+  subcategoryRequired,
+  subcategoryExists,
+  categoryMissing,
+  lastCategory,
+  categoryInUse,
+  subcategoryMissing,
+  subcategoryNameRequired,
+  subcategoryInUse,
+  goalFields,
+  timerStopFailed,
+  saveFailed,
+}
+
 class RiverInputError implements Exception {
-  const RiverInputError(this.message);
-  final String message;
+  const RiverInputError(
+    this.code, {
+    this.categoryId,
+    this.title,
+    this.start,
+    this.end,
+  });
+
+  final RiverErrorCode code;
+  final String? categoryId;
+  final String? title;
+  final DateTime? start;
+  final DateTime? end;
+
   @override
-  String toString() => message;
+  String toString() => 'RiverInputError($code)';
 }
 
 DateTime civilDay(DateTime date) {
   final local = date.toLocal();
   return DateTime(local.year, local.month, local.day);
-}
-
-String shortDate(DateTime date) => '${date.month}月${date.day}日';
-String yearDate(DateTime date) => '${date.year}年${shortDate(date)}';
-String clockTime(DateTime date) =>
-    '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-String entryDates(TimeEntry entry, DateTime end) {
-  final start = entry.startedAt;
-  final dated = civilDay(start) != civilDay(end);
-  String label(DateTime date) =>
-      '${dated ? '${shortDate(date)} ' : ''}${clockTime(date)}';
-  return '${label(start)} – ${label(end)}';
 }
 
 class TimeSpan {
@@ -638,12 +676,9 @@ class TimeSpan {
 }
 
 enum TimePeriod {
-  day('日'),
-  week('周'),
-  month('月');
-
-  const TimePeriod(this.label);
-  final String label;
+  day,
+  week,
+  month;
 
   TimeSpan span(DateTime date) {
     final day = civilDay(date);
@@ -684,22 +719,6 @@ enum TimePeriod {
         TimePeriod.week => 7,
         TimePeriod.month => DateTime(date.year, date.month + 1, 0).day,
       };
-
-  String caption(DateTime date) {
-    final range = span(date);
-    return switch (this) {
-      TimePeriod.day => yearDate(range.start),
-      TimePeriod.week =>
-        '${shortDate(range.start)} – ${shortDate(TimePeriod.day.move(range.end, -1))}',
-      TimePeriod.month => '${range.start.year}年${range.start.month}月',
-    };
-  }
-}
-
-String durationLabel(num seconds) {
-  final minutes = seconds ~/ 60;
-  if (minutes == 0) return seconds > 0 ? '少于 1 分钟' : '0 分钟';
-  return minutes < 60 ? '$minutes 分钟' : '${minutes ~/ 60} 小时 ${minutes % 60} 分';
 }
 
 String timerLabel(num seconds) {

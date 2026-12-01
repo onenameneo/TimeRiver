@@ -31,20 +31,19 @@ No account, no sync, no network: every record stays in a local file on your devi
 **Make it yours**
 
 - Light, dark or system appearance, ten accent colors and three glass levels.
+- Simplified Chinese or English interface, or follow the system language.
 - The home river rises with today's records and settles while idle. It is scenery only and never changes the data.
 - Adaptive layouts for iPad split view and foldable devices.
-
-> The app UI is currently Simplified Chinese only. An English UI is planned.
 
 ## Screenshots
 
 | Time flow | Review | Settings |
 | :---: | :---: | :---: |
-| <img src="docs/images/iphone-home.png" width="240" alt="Time flow"> | <img src="docs/images/iphone-review.png" width="240" alt="Review"> | <img src="docs/images/iphone-settings.png" width="240" alt="Settings"> |
+| <img src="docs/images/en/iphone-home.png" width="240" alt="Time flow"> | <img src="docs/images/en/iphone-review.png" width="240" alt="Review"> | <img src="docs/images/en/iphone-settings.png" width="240" alt="Settings"> |
 
 | iPad | Dark appearance |
 | :---: | :---: |
-| <img src="docs/images/ipad-home.png" width="520" alt="Time River on iPad"> | <img src="docs/images/iphone-home-dark.png" width="200" alt="Dark appearance"> |
+| <img src="docs/images/en/ipad-home.png" width="520" alt="Time River on iPad"> | <img src="docs/images/en/iphone-home-dark.png" width="200" alt="Dark appearance"> |
 
 ## Project status
 

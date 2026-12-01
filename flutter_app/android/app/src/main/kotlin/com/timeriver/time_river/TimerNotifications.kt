@@ -20,6 +20,8 @@ internal data class RunningTimer(
     val color: String,
     val startedAt: Long,
     val goal: String?,
+    val running: String?,
+    val stop: String?,
 ) {
     companion object {
         fun parse(arguments: Any): RunningTimer {
@@ -35,7 +37,15 @@ internal data class RunningTimer(
             require(goal == null || goal is String) { "Expected goal to be a string or null" }
             fun text(key: String) = fields[key] as? String
                 ?: throw IllegalArgumentException("Expected $key to be a string")
-            return RunningTimer(id, text("title"), text("symbol"), text("color"), startedAt, goal)
+            fun optional(key: String): String? {
+                val value = fields[key] ?: return null
+                require(value is String) { "Expected $key to be a string or null" }
+                return value
+            }
+            return RunningTimer(
+                id, text("title"), text("symbol"), text("color"), startedAt, goal as String?,
+                optional("running"), optional("stop"),
+            )
         }
     }
 }
@@ -68,7 +78,9 @@ internal object TimerNotifications {
             .setData(Uri.fromParts(STOP_SCHEME, timer.id, null))
         val open = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val title = timer.title.ifBlank { context.getString(R.string.timer_running) }
+        val title = timer.title.ifBlank {
+            timer.running ?: context.getString(R.string.timer_running)
+        }
         // SF Symbol names aren't renderable here; use the stopwatch icon for those.
         val symbol = timer.symbol.takeIf { it.any { char -> char.code > 127 } }
         val notification = builder
@@ -85,7 +97,7 @@ internal object TimerNotifications {
             .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .addAction(Notification.Action.Builder(
                 null,
-                context.getString(R.string.timer_stop),
+                timer.stop ?: context.getString(R.string.timer_stop),
                 PendingIntent.getBroadcast(context, 0, stop, PendingIntent.FLAG_IMMUTABLE),
             ).build())
             .build()

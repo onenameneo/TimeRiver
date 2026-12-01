@@ -17,6 +17,7 @@ import 'package:prism_ui/sidebar.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 import 'package:prism_ui/view_scope.dart' as prism;
 
+import 'app_localizations.dart';
 import 'insights.dart';
 import 'record_forms.dart';
 import 'river_model.dart';
@@ -69,29 +70,40 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
           theme: riverTheme(Brightness.light),
           darkTheme: riverTheme(Brightness.dark),
           debugShowCheckedModeBanner: false,
-          home: Scaffold(
-            body: SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: snapshot.hasError
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('无法读取记录。原有数据未修改。'),
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => _loaded = _open()),
-                              child: const Text('重试'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            ...GlobalMaterialLocalizations.delegates,
+            AppLocalizations.delegate,
+            RiverUiLocalizations.delegate,
+          ],
+          home: Builder(
+            builder: (context) {
+              final l10n = AppLocalizations.of(context);
+              return Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: snapshot.hasError
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(l10n.loadError),
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _loaded = _open()),
+                                  child: Text(l10n.retry),
+                                ),
+                              ],
+                            )
+                          : CircularProgressIndicator(
+                              semanticsLabel: l10n.loadingRecords,
                             ),
-                          ],
-                        )
-                      : const CircularProgressIndicator(
-                          semanticsLabel: '正在读取记录',
-                        ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         );
       }
@@ -100,12 +112,19 @@ class _TimeRiverAppState extends State<TimeRiverApp> {
         builder: (context, _) => MaterialApp(
           title: 'Time River',
           debugShowCheckedModeBanner: false,
-          locale: store.language == RiverLanguage.simplifiedChinese
-              ? const Locale('zh', 'CN')
-              : null,
-          supportedLocales: const [Locale('zh', 'CN')],
+          locale: switch (store.language) {
+            RiverLanguage.system => null,
+            RiverLanguage.simplifiedChinese => const Locale('zh'),
+            RiverLanguage.english => const Locale('en'),
+          },
+          supportedLocales: AppLocalizations.supportedLocales,
+          localeListResolutionCallback: (locales, supported) =>
+              (locales ?? const <Locale>[]).any((locale) => locale.languageCode == 'zh')
+              ? const Locale('zh')
+              : const Locale('en'),
           localizationsDelegates: const [
             ...GlobalMaterialLocalizations.delegates,
+            AppLocalizations.delegate,
             RiverUiLocalizations.delegate,
           ],
           theme: riverTheme(Brightness.light, store.themeColor),
@@ -183,6 +202,7 @@ class _RiverHomeState extends State<_RiverHome>
   // Null names the destinations in a tablet-class window and keeps the icon
   // rail in short landscape windows; a tap on the toggle decides from then on.
   bool? _sidebarExpanded;
+  AppLocalizations? _l10n;
   Future<void>? _timerSync;
   bool _syncAgain = false;
   (String, String?)? _synced;
@@ -203,7 +223,16 @@ class _RiverHomeState extends State<_RiverHome>
     _timerChannel.setMethodCallHandler((call) async {
       if (call.method == 'timerStopped') await _syncTimer();
     });
-    unawaited(_syncTimer());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = AppLocalizations.of(context);
+    if (_l10n != next) {
+      _l10n = next;
+      unawaited(_syncTimer());
+    }
   }
 
   @override
@@ -234,6 +263,8 @@ class _RiverHomeState extends State<_RiverHome>
   }
 
   Future<void> _reconcileTimer() async {
+    final l10n = _l10n;
+    if (l10n == null) return;
     try {
       while (_syncAgain && mounted) {
         _syncAgain = false;
@@ -259,11 +290,18 @@ class _RiverHomeState extends State<_RiverHome>
               ? null
               : {
                   'id': entry.id,
-                  'title': category!.title,
+                  'title': l10n.category(category!),
                   'symbol': category.symbol,
                   'color': category.color.name,
                   'startedAt': entry.startedAt.millisecondsSinceEpoch,
                   'goal': key?.$2,
+                  'running': l10n.timerRunning,
+                  'stop': l10n.stop,
+                  'stopAccessibility': l10n.stopTimerAccessibility,
+                  'runningAccessibility': l10n.timerRunningAccessibility(
+                    l10n.category(category),
+                  ),
+                  'started': l10n.runningStartedAt(entry.startedAt),
                 },
         );
         _synced = key;
@@ -277,7 +315,10 @@ class _RiverHomeState extends State<_RiverHome>
       debugPrint('Timer surface unavailable: ${error.code}');
     } on FileSystemException {
       if (mounted) {
-        showSaveError(context, const RiverInputError('未能保存系统结束操作。请重试。'));
+        showSaveError(
+          context,
+          const RiverInputError(RiverErrorCode.timerStopFailed),
+        );
       }
     }
   }
@@ -330,6 +371,7 @@ class _RiverHomeState extends State<_RiverHome>
   }
 
   Widget _timerStrip(BuildContext context, TimeEntry active) {
+    final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     return RiverGlassButton(
       glassStyle: prism.LiquidGlassStyle.regular(
@@ -346,7 +388,7 @@ class _RiverHomeState extends State<_RiverHome>
           Icon(CupertinoIcons.stop_circle, size: 20, color: colors.primary),
           Expanded(
             child: Text(
-              _store.categoryFor(active).title,
+              l10n.category(_store.categoryFor(active)),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -357,8 +399,8 @@ class _RiverHomeState extends State<_RiverHome>
                 now.difference(active.startedAt).inSeconds.toDouble(),
           ),
           Text(
-            _stopping ? '正在保存' : '结束',
-            semanticsLabel: _stopping ? '正在保存' : '结束并保存',
+            _stopping ? l10n.saving : l10n.stop,
+            semanticsLabel: _stopping ? l10n.saving : l10n.stopAndSave,
             style: TextStyle(
               fontWeight: FontWeight.w600,
               color: colors.primary,
@@ -369,18 +411,26 @@ class _RiverHomeState extends State<_RiverHome>
     );
   }
 
-  Widget _recordPanelButton(BuildContext context) => riverButton(
-    context,
-    label: _stopping ? '正在保存' : (_store.active == null ? '开始记录' : '结束并保存'),
-    icon: _store.active == null
-        ? CupertinoIcons.play_fill
-        : CupertinoIcons.stop_fill,
-    glass: true,
-    onPressed: _stopping ? null : _record,
-  );
+  Widget _recordPanelButton(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return riverButton(
+      context,
+      label: _stopping
+          ? l10n.saving
+          : (_store.active == null ? l10n.startRecording : l10n.stopAndSave),
+      icon: _store.active == null
+          ? CupertinoIcons.play_fill
+          : CupertinoIcons.stop_fill,
+      glass: true,
+      onPressed: _stopping ? null : _record,
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final dockItems = _dockItems(l10n);
+    return Scaffold(
     body: LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -389,7 +439,7 @@ class _RiverHomeState extends State<_RiverHome>
             _sidebarExpanded ?? constraints.maxHeight >= 600;
         final theme = Theme.of(context);
         final dock = prism.NavigationDock(
-          destinations: _dockItems,
+          destinations: dockItems,
           selectedIndex: _tab,
           onSelected: _select,
         );
@@ -454,7 +504,7 @@ class _RiverHomeState extends State<_RiverHome>
                         onToggle: () =>
                             setState(() => _sidebarExpanded = !sidebarExpanded),
                         destinations: [
-                          for (final item in _dockItems)
+                          for (final item in dockItems)
                             prism.SidebarDestination(
                               glyph: item.glyph,
                               label: item.label,
@@ -509,11 +559,12 @@ class _RiverHomeState extends State<_RiverHome>
       },
     ),
   );
+  }
 }
 
-const _dockItems = [
+const _dockGlyphs = [
   prism.NavigationDockDestination(
-    label: '时间流',
+    label: '',
     glyph: glyph.Glyph([
       glyph.GlyphPath(
         'M3 8 C6 8 6 5 9 5 C12 5 12 8 15 8 C18 8 18 5 21 5 M3 13 C6 13 6 10 9 10 C12 10 12 13 15 13 C18 13 18 10 21 10 M3 18 C6 18 6 15 9 15 C12 15 12 18 15 18 C18 18 18 15 21 15',
@@ -521,7 +572,7 @@ const _dockItems = [
     ]),
   ),
   prism.NavigationDockDestination(
-    label: '复盘',
+    label: '',
     glyph: glyph.Glyph([
       glyph.GlyphPath(
         'M11 3 A9 9 0 1 0 21 13 H11 Z M15 3 A8 8 0 0 1 21 9 H15 Z',
@@ -529,7 +580,7 @@ const _dockItems = [
     ]),
   ),
   prism.NavigationDockDestination(
-    label: '设置',
+    label: '',
     glyph: glyph.Glyph([
       glyph.GlyphPath(
         'M4 6 H8 M12 6 H20 M4 12 H12 M16 12 H20 M4 18 H8 M12 18 H20',
@@ -540,6 +591,14 @@ const _dockItems = [
     ]),
   ),
 ];
+
+List<prism.NavigationDockDestination> _dockItems(AppLocalizations l10n) {
+  final labels = [l10n.tabTimeFlow, l10n.tabReview, l10n.tabSettings];
+  return [
+    for (final (i, item) in _dockGlyphs.indexed)
+      prism.NavigationDockDestination(label: labels[i], glyph: item.glyph),
+  ];
+}
 
 class _Timeline extends StatefulWidget {
   const _Timeline({
@@ -613,6 +672,7 @@ class _TimelineState extends State<_Timeline> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final store = widget.store;
     final now = DateTime.now();
     final today = civilDay(now);
@@ -700,8 +760,8 @@ class _TimelineState extends State<_Timeline> {
           children: [
             Text(
               active == null
-                  ? '今日已记录'
-                  : '计时中 · ${store.categoryFor(active).title}',
+                  ? l10n.recordedToday
+                  : l10n.runningTitle(l10n.category(store.categoryFor(active))),
               style: riverMuted(context)?.copyWith(
                 color: active == null
                     ? colors.onSurfaceVariant
@@ -709,7 +769,7 @@ class _TimelineState extends State<_Timeline> {
               ),
             ),
             if (active == null)
-              Text(durationLabel(todayTotal), style: readoutStyle)
+              Text(l10n.duration(todayTotal), style: readoutStyle)
             else
               RiverElapsed(
                 key: ValueKey(active.id),
@@ -724,7 +784,7 @@ class _TimelineState extends State<_Timeline> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               // Keep enough room for the longer stop label and an hours readout.
-              if (constraints.maxWidth < 308 || largeText) {
+              if (constraints.maxWidth < (l10n.zh ? 308 : 340) || largeText) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 12,
@@ -760,14 +820,14 @@ class _TimelineState extends State<_Timeline> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        isToday ? '今日记录' : '当日记录',
+                        isToday ? l10n.todayRecords : l10n.dayRecords,
                         style: riverHeading(context),
                       ),
                     ),
                   ),
                   riverButton(
                     context,
-                    label: '补记',
+                    label: l10n.backfill,
                     glass: true,
                     tonal: true,
                     onPressed: () => widget.onManual(date),
@@ -782,7 +842,7 @@ class _TimelineState extends State<_Timeline> {
                 child: Row(
                   children: [
                     prism.IconButton(
-                      tooltip: '前一天',
+                      tooltip: l10n.previousDay,
                       onPressed: () => _select(TimePeriod.day.move(date, -1)),
                       icon: const Icon(CupertinoIcons.chevron_left, size: 16),
                     ),
@@ -790,7 +850,7 @@ class _TimelineState extends State<_Timeline> {
                       child: prism.TextButton(
                         onPressed: () => _pickDate(date),
                         child: Text(
-                          yearDate(date),
+                          l10n.yearDate(date),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -798,10 +858,10 @@ class _TimelineState extends State<_Timeline> {
                     if (!isToday)
                       prism.TextButton(
                         onPressed: () => _select(today),
-                        child: const Text('今天'),
+                        child: Text(l10n.today),
                       ),
                     prism.IconButton(
-                      tooltip: '后一天',
+                      tooltip: l10n.nextDay,
                       onPressed: isToday
                           ? null
                           : () => _select(TimePeriod.day.move(date, 1)),
@@ -812,14 +872,17 @@ class _TimelineState extends State<_Timeline> {
               ),
               if (!isToday || active != null)
                 Text(
-                  '已记录 ${durationLabel(total)}${dayActive == null ? '' : ' · 停止后计入统计'}',
+                  l10n.recordedSummary(
+                    l10n.duration(total),
+                    counting: dayActive != null,
+                  ),
                   style: riverMuted(context),
                 ),
               if (dayEntries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Text(
-                    '这一天还没有记录',
+                    l10n.emptyDay,
                     textAlign: TextAlign.center,
                     style: riverMuted(context),
                   ),
@@ -863,12 +926,12 @@ class _TimelineState extends State<_Timeline> {
                   Semantics(
                     header: true,
                     child: Text(
-                      isToday ? '今天' : shortDate(date),
+                      isToday ? l10n.today : l10n.shortDate(date),
                       style: riverHeading(context, page: true),
                     ),
                   ),
                   Text(
-                    '${shortDate(date)} · 星期${'一二三四五六日'[date.weekday - 1]}',
+                    l10n.dayHeading(date),
                     style: riverMuted(context),
                   ),
                   const SizedBox(height: 2),

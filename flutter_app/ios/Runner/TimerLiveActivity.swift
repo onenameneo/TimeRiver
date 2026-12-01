@@ -35,7 +35,12 @@ final class TimerLiveActivity {
           try sync(id: id, attributes: TimeActivityAttributes(
             entryID: entryID, categoryTitle: title, symbol: symbol, colorName: color,
             startedAt: Date(timeIntervalSince1970: Double(startedAt.int64Value) / 1000),
-            goalTitle: map["goal"] as? String))
+            goalTitle: map["goal"] as? String,
+            runningLabel: map["running"] as? String,
+            stopLabel: map["stop"] as? String,
+            stopAccessibility: map["stopAccessibility"] as? String,
+            runningAccessibility: map["runningAccessibility"] as? String,
+            startedLabel: map["started"] as? String))
         } else {
           result(FlutterError(code: "invalid_arguments", message: "Expected a timer or null", details: nil))
           return
@@ -128,5 +133,9 @@ final class TimerLiveActivity {
       && existing.categoryTitle == desired.categoryTitle && existing.symbol == desired.symbol
       && existing.colorName == desired.colorName && existing.startedAt == desired.startedAt
       && existing.goalTitle == desired.goalTitle
+      && existing.runningLabel == desired.runningLabel && existing.stopLabel == desired.stopLabel
+      && existing.stopAccessibility == desired.stopAccessibility
+      && existing.runningAccessibility == desired.runningAccessibility
+      && existing.startedLabel == desired.startedLabel
   }
 }

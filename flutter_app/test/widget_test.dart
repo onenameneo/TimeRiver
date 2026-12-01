@@ -12,6 +12,11 @@ import 'package:time_river/river_model.dart';
 import 'package:time_river/river_ui.dart';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.instance.platformDispatcher.localeTestValue =
+        const Locale('zh');
+  });
+
   testWidgets(
     'starts and stops in the same home card and keeps running time outside totals',
     (tester) async {
@@ -428,4 +433,38 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('english copy follows the language preference', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final folder = Directory.systemTemp.createTempSync('time-river-english-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final store = (await tester.runAsync(
+      () => RiverStore.open(File('${folder.path}/data.json')),
+    ))!;
+    addTearDown(store.dispose);
+    await tester.runAsync(() => store.setLanguage(RiverLanguage.english));
+    await tester.pumpWidget(TimeRiverApp(store: store));
+    await tester.pump();
+
+    expect(find.text('Start recording'), findsOneWidget);
+    final dock = find.byType(prism.NavigationDock);
+    expect(
+      find.descendant(of: dock, matching: find.text('Review')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.descendant(of: dock, matching: find.text('Settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('Preferences'), findsOneWidget);
+    expect(find.text('English ▾'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: dock, matching: find.text('Time flow')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start recording'));
+    await tester.pumpAndSettle();
+    expect(find.text('Work'), findsWidgets);
+  });
 }

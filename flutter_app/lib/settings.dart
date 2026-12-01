@@ -7,6 +7,7 @@ import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
 
+import 'app_localizations.dart';
 import 'goals.dart';
 import 'record_forms.dart';
 import 'river_model.dart';
@@ -19,94 +20,101 @@ class SettingsPage extends StatelessWidget {
   final double bottom;
 
   @override
-  Widget build(BuildContext context) => RiverPage(
-    title: '设置',
-    showBack: false,
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => _SettingsList(
-        bottom: bottom,
-        children: [
-          const _GroupTitle(title: '偏好'),
-          _Group(
-            children: [
-              _Row(
-                title: '语言',
-                leading: const Icon(Icons.language_rounded),
-                trailing: riverPopupButton(
-                  context,
-                  label: _languageLabel(store.language),
-                  items: [
-                    for (final mode in RiverLanguage.values)
-                      prism.PopupMenuItem(
-                        label: _languageLabel(mode),
-                        checked: mode == store.language,
-                        onPressed: () =>
-                            _save(context, store.setLanguage(mode)),
-                      ),
-                  ],
-                ),
-              ),
-              _Row(
-                title: '外观',
-                leading: const Icon(Icons.contrast_rounded),
-                value: _appearanceLabel(store.appearance),
-                onPressed: () => pushSecondaryPage(context, _Appearance(store)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const _GroupTitle(title: '记录管理'),
-          _Group(
-            children: [
-              _Row(
-                title: '分类管理',
-                leading: const Icon(Icons.grid_view_rounded),
-                onPressed: () =>
-                    pushSecondaryPage(context, CategoryManager(store: store)),
-              ),
-              _Row(
-                title: '目标管理',
-                leading: const Icon(Icons.outlined_flag_rounded),
-                onPressed: () => pushSecondaryPage(
-                  context,
-                  RiverPage(
-                    title: '目标管理',
-                    child: Builder(
-                      builder: (context) => GoalsPage(
-                        store: store,
-                        onEditEntry: (entry) => showRiverForm(
-                          context,
-                          EntryForm(
-                            store: store,
-                            date: entry.startedAt,
-                            entry: entry,
-                          ),
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return RiverPage(
+      title: l10n.settings,
+      showBack: false,
+      child: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) => _SettingsList(
+          bottom: bottom,
+          children: [
+            _GroupTitle(title: l10n.preferences),
+            _Group(
+              children: [
+                _Row(
+                  title: l10n.language,
+                  leading: const Icon(Icons.language_rounded),
+                  trailing: riverPopupButton(
+                    context,
+                    label: _languageLabel(l10n, store.language),
+                    items: [
+                      for (final mode in RiverLanguage.values)
+                        prism.PopupMenuItem(
+                          label: _languageLabel(l10n, mode),
+                          checked: mode == store.language,
+                          onPressed: () =>
+                              _save(context, store.setLanguage(mode)),
                         ),
-                        bottom: 24,
+                    ],
+                  ),
+                ),
+                _Row(
+                  title: l10n.appearance,
+                  leading: const Icon(Icons.contrast_rounded),
+                  value: _appearanceLabel(l10n, store.appearance),
+                  onPressed: () =>
+                      pushSecondaryPage(context, _Appearance(store)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            _GroupTitle(title: l10n.recordsSection),
+            _Group(
+              children: [
+                _Row(
+                  title: l10n.categories,
+                  leading: const Icon(Icons.grid_view_rounded),
+                  onPressed: () =>
+                      pushSecondaryPage(context, CategoryManager(store: store)),
+                ),
+                _Row(
+                  title: l10n.goals,
+                  leading: const Icon(Icons.outlined_flag_rounded),
+                  onPressed: () => pushSecondaryPage(
+                    context,
+                    RiverPage(
+                      title: l10n.goals,
+                      child: Builder(
+                        builder: (context) => GoalsPage(
+                          store: store,
+                          onEditEntry: (entry) => showRiverForm(
+                            context,
+                            EntryForm(
+                              store: store,
+                              date: entry.startedAt,
+                              entry: entry,
+                            ),
+                          ),
+                          bottom: 24,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-String _languageLabel(RiverLanguage mode) => switch (mode) {
-  RiverLanguage.system => '跟随系统',
-  RiverLanguage.simplifiedChinese => '简体中文',
-};
+String _languageLabel(AppLocalizations l10n, RiverLanguage mode) =>
+    switch (mode) {
+      RiverLanguage.system => l10n.followSystem,
+      RiverLanguage.simplifiedChinese => l10n.simplifiedChinese,
+      RiverLanguage.english => l10n.english,
+    };
 
-String _appearanceLabel(RiverAppearance mode) => switch (mode) {
-  RiverAppearance.system => '跟随系统',
-  RiverAppearance.light => '浅色',
-  RiverAppearance.dark => '深色',
-};
+String _appearanceLabel(AppLocalizations l10n, RiverAppearance mode) =>
+    switch (mode) {
+      RiverAppearance.system => l10n.followSystem,
+      RiverAppearance.light => l10n.light,
+      RiverAppearance.dark => l10n.dark,
+    };
 
 Future<void> _save(BuildContext context, Future<void> change) async {
   try {
@@ -121,103 +129,106 @@ class _Appearance extends StatelessWidget {
   final RiverStore store;
 
   @override
-  Widget build(BuildContext context) => RiverPage(
-    title: '外观',
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => _SettingsList(
-        children: [
-          RiverCard(
-            padding: const EdgeInsets.all(20),
-            child: Semantics(
-              image: true,
-              label:
-                  '时间流预览 · ${Theme.of(context).brightness == Brightness.dark ? '深色' : '浅色'}',
-              child: ExcludeSemantics(
-                child: Center(
-                  child: SizedBox(
-                    width: 152,
-                    height: 224,
-                    child: ClipRSuperellipse(
-                      key: const ValueKey('appearance-preview'),
-                      borderRadius: prism.AppRadius.xl,
-                      child: _MiniScene(
-                        brightness: Theme.of(context).brightness,
-                        color: store.themeColor,
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return RiverPage(
+      title: l10n.appearance,
+      child: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) => _SettingsList(
+          children: [
+            RiverCard(
+              padding: const EdgeInsets.all(20),
+              child: Semantics(
+                image: true,
+                label: l10n.previewBrightness(Theme.of(context).brightness),
+                child: ExcludeSemantics(
+                  child: Center(
+                    child: SizedBox(
+                      width: 152,
+                      height: 224,
+                      child: ClipRSuperellipse(
+                        key: const ValueKey('appearance-preview'),
+                        borderRadius: prism.AppRadius.xl,
+                        child: _MiniScene(
+                          brightness: Theme.of(context).brightness,
+                          color: store.themeColor,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          const _GroupTitle(title: '主题模式'),
-          _Group(
-            children: [
-              for (final mode in RiverAppearance.values)
-                _Row(
-                  title: _appearanceLabel(mode),
-                  leading: _Thumbnail(mode, store.themeColor),
-                  selected: mode == store.appearance,
-                  onPressed: () => _save(context, store.setAppearance(mode)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const _GroupTitle(title: '主题色'),
-          RiverCard(
-            padding: const EdgeInsets.all(10),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const cell = _ThemeColorSwatch.size, minGap = 6.0;
-                final columns = math.max(
-                  1,
-                  ((constraints.maxWidth + minGap) / (cell + minGap)).floor(),
-                );
-                final gap = columns > 1
-                    ? ((constraints.maxWidth - columns * cell) / (columns - 1))
-                          .floorToDouble()
-                    : 0.0;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final color in RiverColor.values)
-                      _ThemeColorSwatch(
-                        key: ValueKey('theme-color-${color.name}'),
-                        color: color,
-                        selected: color == store.themeColor,
-                        onPressed: () =>
-                            _save(context, store.setThemeColor(color)),
-                      ),
-                  ],
-                );
-              },
+            const SizedBox(height: 24),
+            _GroupTitle(title: l10n.themeMode),
+            _Group(
+              children: [
+                for (final mode in RiverAppearance.values)
+                  _Row(
+                    title: _appearanceLabel(l10n, mode),
+                    leading: _Thumbnail(mode, store.themeColor),
+                    selected: mode == store.appearance,
+                    onPressed: () => _save(context, store.setAppearance(mode)),
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(height: 24),
-          const _GroupTitle(title: '液态玻璃'),
-          _Group(
-            children: [
-              for (final mode in RiverGlass.values)
-                _Row(
-                  title: _glassLabel(mode),
-                  selected: mode == store.glass,
-                  onPressed: () => _save(context, store.setGlass(mode)),
-                ),
-            ],
-          ),
-        ],
+            const SizedBox(height: 24),
+            _GroupTitle(title: l10n.accentColor),
+            RiverCard(
+              padding: const EdgeInsets.all(10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const cell = _ThemeColorSwatch.size, minGap = 6.0;
+                  final columns = math.max(
+                    1,
+                    ((constraints.maxWidth + minGap) / (cell + minGap)).floor(),
+                  );
+                  final gap = columns > 1
+                      ? ((constraints.maxWidth - columns * cell) /
+                                (columns - 1))
+                            .floorToDouble()
+                      : 0.0;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final color in RiverColor.values)
+                        _ThemeColorSwatch(
+                          key: ValueKey('theme-color-${color.name}'),
+                          color: color,
+                          selected: color == store.themeColor,
+                          onPressed: () =>
+                              _save(context, store.setThemeColor(color)),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 24),
+            _GroupTitle(title: l10n.liquidGlass),
+            _Group(
+              children: [
+                for (final mode in RiverGlass.values)
+                  _Row(
+                    title: _glassLabel(l10n, mode),
+                    selected: mode == store.glass,
+                    onPressed: () => _save(context, store.setGlass(mode)),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-String _glassLabel(RiverGlass mode) => switch (mode) {
-  RiverGlass.none => '关闭',
-  RiverGlass.standard => '标准',
-  RiverGlass.ultra => '极致',
+String _glassLabel(AppLocalizations l10n, RiverGlass mode) => switch (mode) {
+  RiverGlass.none => l10n.glassOff,
+  RiverGlass.standard => l10n.glassStandard,
+  RiverGlass.ultra => l10n.glassUltra,
 };
 
 class _SettingsList extends StatelessWidget {
@@ -355,6 +366,7 @@ class _ThemeColorSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final tint = color.tint(context);
     final check = tint.computeLuminance() > .5
         ? const Color(0xFF000000)
@@ -362,7 +374,7 @@ class _ThemeColorSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '主题色 · ${color.label}',
+      label: l10n.accentColorLabel(l10n.colorName(color)),
       child: SizedBox.square(
         dimension: size,
         child: prism.PressSurface(

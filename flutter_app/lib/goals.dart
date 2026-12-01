@@ -4,6 +4,7 @@ import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 
 import 'record_forms.dart';
+import 'app_localizations.dart';
 import 'river_model.dart';
 import 'river_ui.dart';
 
@@ -34,6 +35,7 @@ class GoalsPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
     builder: (context, _) {
+      final app = AppLocalizations.of(context);
       final active =
           store.goals.where((goal) => goal.completedAt == null).toList()
             ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -56,10 +58,10 @@ class GoalsPage extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: _heading(context, '未完成目标')),
+                    Expanded(child: _heading(context, app.activeGoals)),
                     if (active.isNotEmpty)
                       Tooltip(
-                        message: '添加目标',
+                        message: app.addGoal,
                         child: prism.PressSurface(
                           fill: Theme.of(context).colorScheme.primaryContainer,
                           shape: const CircleBorder(),
@@ -88,18 +90,22 @@ class GoalsPage extends StatelessWidget {
                         ),
                         _heading(
                           context,
-                          completedCount == 0 ? '一件在意的事' : '暂时没有待完成的目标',
+                          completedCount == 0
+                              ? app.firstGoalTitle
+                              : app.noActiveGoals,
                         ),
                         Text(
                           completedCount == 0
-                              ? '关联记录，慢慢看见投入的时间'
-                              : '已完成的目标和投入记录仍可查看',
+                              ? app.goalLinkHint
+                              : app.goalCompletedHint,
                           textAlign: TextAlign.center,
                           style: riverMuted(context),
                         ),
                         riverButton(
                           context,
-                          label: completedCount == 0 ? '添加第一个目标' : '添加目标',
+                          label: completedCount == 0
+                              ? app.addFirstGoal
+                              : app.addGoal,
                           onPressed: () => _showGoalForm(context, store),
                         ),
                       ],
@@ -147,7 +153,7 @@ class GoalsPage extends StatelessWidget {
                       children: [
                         const Icon(Icons.check_circle_outline_rounded),
                         const SizedBox(width: 12),
-                        const Expanded(child: Text('已完成目标')),
+                        Expanded(child: Text(app.completedGoals)),
                         Text('$completedCount'),
                         const SizedBox(width: 8),
                         const Icon(Icons.chevron_right_rounded, size: 18),
@@ -170,43 +176,48 @@ class _CompletedGoalsPage extends StatelessWidget {
   final ValueChanged<TimeEntry> onEditEntry;
 
   @override
-  Widget build(BuildContext context) => RiverPage(
-    title: '已完成目标',
-    child: ListenableBuilder(
-      listenable: store,
-      builder: (context, _) {
-        final goals =
-            store.goals.where((goal) => goal.completedAt != null).toList()
-              ..sort((a, b) {
-                final order = b.completedAt!.compareTo(a.completedAt!);
-                return order == 0 ? b.createdAt.compareTo(a.createdAt) : order;
-              });
-        final gutter = riverPageGutter(context);
-        return ListView.separated(
-          key: const PageStorageKey('completed-goals'),
-          padding: EdgeInsets.fromLTRB(
-            gutter,
-            riverPageTopInset(context),
-            gutter,
-            24,
-          ),
-          itemCount: goals.isEmpty ? 1 : goals.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: goals.isEmpty
-                  ? const RiverCard(
-                      padding: EdgeInsets.all(20),
-                      child: Text('还没有已完成目标'),
-                    )
-                  : _goalRow(context, store, goals[index], onEditEntry),
+  Widget build(BuildContext context) {
+    final app = AppLocalizations.of(context);
+    return RiverPage(
+      title: app.completedGoals,
+      child: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final goals =
+              store.goals.where((goal) => goal.completedAt != null).toList()
+                ..sort((a, b) {
+                  final order = b.completedAt!.compareTo(a.completedAt!);
+                  return order == 0
+                      ? b.createdAt.compareTo(a.createdAt)
+                      : order;
+                });
+          final gutter = riverPageGutter(context);
+          return ListView.separated(
+            key: const PageStorageKey('completed-goals'),
+            padding: EdgeInsets.fromLTRB(
+              gutter,
+              riverPageTopInset(context),
+              gutter,
+              24,
             ),
-          ),
-        );
-      },
-    ),
-  );
+            itemCount: goals.isEmpty ? 1 : goals.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) => Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: goals.isEmpty
+                    ? RiverCard(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(app.noCompletedGoals),
+                      )
+                    : _goalRow(context, store, goals[index], onEditEntry),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 Widget _goalRow(
@@ -215,6 +226,7 @@ Widget _goalRow(
   Goal goal,
   ValueChanged<TimeEntry> onEditEntry,
 ) {
+  final app = AppLocalizations.of(context);
   final seconds = _goalRecords(
     store,
     goal.id,
@@ -222,7 +234,7 @@ Widget _goalRow(
   final completed = goal.completedAt;
   final status = completed == null
       ? goal.subtitle
-      : '完成于 ${_goalDate(context, completed)}';
+      : app.completedOn(_goalDate(context, completed));
   return _goalLink(
     context,
     onTap: () => pushSecondaryPage(
@@ -247,7 +259,7 @@ Widget _goalRow(
                   overflow: completed == null ? TextOverflow.ellipsis : null,
                 ),
               Text(
-                '累计投入 ${durationLabel(seconds)}',
+                app.totalInvested(app.duration(seconds)),
                 style: riverMuted(context),
               ),
             ],
@@ -291,8 +303,11 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
       await widget.store.toggleGoal(widget.goalId);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法更新目标，请重试。')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).goalUpdateFailed),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _updating = false);
@@ -303,13 +318,14 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
     builder: (context, _) {
+      final app = AppLocalizations.of(context);
       final goal = widget.store.goals
           .where((goal) => goal.id == widget.goalId)
           .firstOrNull;
       if (goal == null) {
-        return const RiverPage(
-          title: '目标详情',
-          child: Center(child: Text('找不到这个目标')),
+        return RiverPage(
+          title: app.goalDetails,
+          child: Center(child: Text(app.goalNotFound)),
         );
       }
       final entries = widget.store.entries;
@@ -344,13 +360,13 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
       }
       final gutter = riverPageGutter(context);
       return RiverPage(
-        title: '目标详情',
+        title: app.goalDetails,
         actions: [
           prism.TextButton(
             onPressed: _updating
                 ? null
                 : () => _showGoalForm(context, widget.store, goal),
-            child: const Text('编辑'),
+            child: Text(app.edit),
           ),
         ],
         child: Center(
@@ -383,20 +399,20 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
                         if (goal.completedAt == null)
                           riverButton(
                             context,
-                            label: '标记完成',
+                            label: app.markComplete,
                             icon: Icons.check_rounded,
                             onPressed: _updating ? null : _toggleGoal,
                           )
                         else
                           riverButton(
                             context,
-                            label: '撤销完成',
+                            label: app.markActive,
                             icon: Icons.undo_rounded,
                             tonal: true,
                             onPressed: _updating ? null : _toggleGoal,
                           ),
                         if (totals.isNotEmpty) ...[
-                          _heading(context, '活动构成'),
+                          _heading(context, app.activityBreakdown),
                           RiverCard(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Column(
@@ -417,10 +433,12 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
                                           size: 18,
                                           color: category.color.tint(context),
                                         ),
-                                        Expanded(child: Text(category.title)),
+                                        Expanded(
+                                          child: Text(app.category(category)),
+                                        ),
                                         Flexible(
                                           child: Text(
-                                            durationLabel(seconds),
+                                            app.duration(seconds),
                                             textAlign: TextAlign.end,
                                           ),
                                         ),
@@ -432,7 +450,7 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
                             ),
                           ),
                         ],
-                        _heading(context, '相关记录'),
+                        _heading(context, app.relatedRecords),
                         if (records.isEmpty)
                           RiverCard(
                             padding: const EdgeInsets.all(16),
@@ -441,15 +459,17 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
                               spacing: 8,
                               children: [
                                 Text(
-                                  span == null ? '还没有关联记录' : '本期还没有记录',
+                                  span == null
+                                      ? app.noLinkedRecords
+                                      : app.noRecordsThisPeriod,
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium,
                                 ),
                                 Text(
                                   span == null
-                                      ? '下次计时或补记时选择这个目标，投入的时间就会出现在这里。'
-                                      : '这个时间范围内还没有投入，累计记录仍会保留。',
+                                      ? app.goalLinkEmptyHint
+                                      : app.goalRangeEmptyHint,
                                   style: riverMuted(context),
                                 ),
                               ],
@@ -488,6 +508,7 @@ Widget _goalSummary(
   bool hasActive,
   double todaySeconds,
 ) {
+  final app = AppLocalizations.of(context);
   final colors = Theme.of(context).colorScheme;
   final completed = goal.completedAt;
   final target = goal.dailyTargetMinutes * 60;
@@ -517,7 +538,7 @@ Widget _goalSummary(
         ),
         if (completed != null)
           Text(
-            '已完成 · ${_goalDate(context, completed)}',
+            app.completedOnLine(_goalDate(context, completed)),
             style: riverMuted(context),
           ),
         const Divider(height: 1),
@@ -527,20 +548,29 @@ Widget _goalSummary(
           children: [
             _metric(
               context,
-              periodSeconds == null ? '累计投入' : '本期投入',
-              durationLabel(periodSeconds ?? cumulative),
+              periodSeconds == null
+                  ? app.cumulativeInvestment
+                  : app.periodInvestment,
+              app.duration(periodSeconds ?? cumulative),
               primary: true,
             ),
-            _metric(context, '关联记录', '$count 条'),
+            _metric(context, app.relatedRecords, app.recordCount(count)),
           ],
         ),
         if (periodSeconds != null)
-          Text('累计投入 ${durationLabel(cumulative)}', style: riverMuted(context)),
-        if (hasActive) Text('正在计时，停止后计入累计投入', style: riverMuted(context)),
+          Text(
+            app.totalInvested(app.duration(cumulative)),
+            style: riverMuted(context),
+          ),
+        if (hasActive)
+          Text(app.runningCounted, style: riverMuted(context)),
         if (target > 0 && completed == null && periodSeconds == null) ...[
           const Divider(height: 1),
           Text(
-            '今日投入 ${durationLabel(todaySeconds)} · 每日目标 ${durationLabel(target)}',
+            app.todayAndGoal(
+              app.duration(todaySeconds),
+              app.duration(target),
+            ),
             style: riverMuted(context),
           ),
           ExcludeSemantics(
@@ -678,65 +708,68 @@ class _GoalFormState extends State<_GoalForm> {
   }
 
   @override
-  Widget build(BuildContext context) => RiverFormBody(
-    title: widget.goal == null ? '添加目标' : '编辑目标',
-    busy: _saving,
-    dirty:
-        _title.text.trim() != (widget.goal?.title ?? '') ||
-        _subtitle.text.trim() != (widget.goal?.subtitle ?? '') ||
-        _color != (widget.goal?.color ?? RiverColor.mint),
-    onClose: () => Navigator.pop(context),
-    actionLabel: '保存',
-    onAction: _saving ? null : _save,
-    formKey: _form,
-    error: _failed ? '无法保存目标，请重试。' : null,
-    children: [
-      RiverFormGroup(
-        children: [
-          RiverFormField(
-            label: '目标名称',
-            hint: '必填',
-            controller: _title,
-            onChanged: (_) => setState(() {}),
-            enabled: !_saving,
-            autofocus: true,
-            textInputAction: TextInputAction.next,
-            validator: (value) {
-              final title = value!.trim().toLowerCase();
-              if (title.isEmpty) return '请输入目标名称。';
-              if (widget.store.goals.any(
-                (goal) =>
-                    goal.id != widget.goal?.id &&
-                    goal.title.trim().toLowerCase() == title,
-              )) {
-                return '已有同名目标，请换一个名称。';
-              }
-              return null;
-            },
-          ),
-          RiverFormField(
-            label: '简短说明',
-            hint: '可选',
-            controller: _subtitle,
-            onChanged: (_) => setState(() {}),
-            enabled: !_saving,
-            textInputAction: TextInputAction.done,
-          ),
-          RiverFormPicker(
-            label: '颜色',
-            value: _color.label,
-            choices: [
-              for (final color in RiverColor.values)
-                RiverFormChoice(
-                  color.label,
-                  color == _color,
-                  () => setState(() => _color = color),
-                ),
-            ],
-            enabled: !_saving,
-          ),
-        ],
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final app = AppLocalizations.of(context);
+    return RiverFormBody(
+      title: widget.goal == null ? app.addGoalTitle : app.editGoal,
+      busy: _saving,
+      dirty:
+          _title.text.trim() != (widget.goal?.title ?? '') ||
+          _subtitle.text.trim() != (widget.goal?.subtitle ?? '') ||
+          _color != (widget.goal?.color ?? RiverColor.mint),
+      onClose: () => Navigator.pop(context),
+      actionLabel: app.save,
+      onAction: _saving ? null : _save,
+      formKey: _form,
+      error: _failed ? app.goalUpdateFailed : null,
+      children: [
+        RiverFormGroup(
+          children: [
+            RiverFormField(
+              label: app.goalName,
+              hint: app.requiredField,
+              controller: _title,
+              onChanged: (_) => setState(() {}),
+              enabled: !_saving,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              validator: (value) {
+                final title = value!.trim().toLowerCase();
+                if (title.isEmpty) return app.goalNameRequired;
+                if (widget.store.goals.any(
+                  (goal) =>
+                      goal.id != widget.goal?.id &&
+                      goal.title.trim().toLowerCase() == title,
+                )) {
+                  return app.goalNameExists;
+                }
+                return null;
+              },
+            ),
+            RiverFormField(
+              label: app.goalDescription,
+              hint: app.optionalField,
+              controller: _subtitle,
+              onChanged: (_) => setState(() {}),
+              enabled: !_saving,
+              textInputAction: TextInputAction.done,
+            ),
+            RiverFormPicker(
+              label: app.color,
+              value: app.colorName(_color),
+              choices: [
+                for (final color in RiverColor.values)
+                  RiverFormChoice(
+                    app.colorName(color),
+                    color == _color,
+                    () => setState(() => _color = color),
+                  ),
+              ],
+              enabled: !_saving,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

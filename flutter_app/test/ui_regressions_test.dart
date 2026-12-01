@@ -29,6 +29,11 @@ Future<RiverStore> _launch(WidgetTester tester, Size size) async {
 }
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.instance.platformDispatcher.localeTestValue =
+        const Locale('zh');
+  });
+
   testWidgets('manual record guards every dismissal once the draft changes', (
     tester,
   ) async {

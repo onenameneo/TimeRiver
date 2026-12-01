@@ -15,7 +15,8 @@ struct TimeRiverLiveActivity: Widget {
             let tint = activityTint(context.attributes.colorName)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("正在计时", systemImage: "record.circle")
+                    Label(context.attributes.runningLabel ?? "正在计时",
+                        systemImage: "record.circle")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(tint)
                 }
@@ -39,7 +40,8 @@ struct TimeRiverLiveActivity: Widget {
             } minimal: {
                 Image(systemName: context.attributes.symbol)
                     .foregroundStyle(tint)
-                    .accessibilityLabel(Text("\(context.attributes.categoryTitle)，正在计时"))
+                    .accessibilityLabel(Text(context.attributes.runningAccessibility
+                        ?? "\(context.attributes.categoryTitle)，正在计时"))
             }
             .keylineTint(tint)
         }
@@ -54,11 +56,16 @@ private struct ActivityCard: View {
         VStack(alignment: .leading, spacing: 12) {
             ActivityHeading(categoryTitle: attributes.categoryTitle,
                 goalTitle: attributes.goalTitle, symbol: attributes.symbol,
+                runningLabel: attributes.runningLabel,
                 tint: activityTint(attributes.colorName))
             HStack(spacing: 12) {
-                ActivityTiming(startedAt: attributes.startedAt)
+                ActivityTiming(
+                    startedAt: attributes.startedAt,
+                    startedLabel: attributes.startedLabel)
                 Spacer(minLength: 0)
-                StopButton(entryID: attributes.entryID)
+                StopButton(entryID: attributes.entryID,
+                    stopLabel: attributes.stopLabel,
+                    stopAccessibility: attributes.stopAccessibility)
             }
         }
     }
@@ -66,12 +73,14 @@ private struct ActivityCard: View {
 
 private struct ActivityTiming: View {
     let startedAt: Date
+    let startedLabel: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             ElapsedClock(startedAt: startedAt)
                 .foregroundStyle(TimeRiverTheme.activityInk)
-            Text("开始于 \(startedAt, format: .dateTime.hour().minute())")
+            Text(startedLabel
+                ?? startedAt.formatted(date: .omitted, time: .shortened))
                 .font(.caption2)
                 .foregroundStyle(TimeRiverTheme.activitySecondary)
                 .lineLimit(1)
@@ -83,6 +92,7 @@ private struct ActivityHeading: View {
     let categoryTitle: String
     let goalTitle: String?
     let symbol: String
+    let runningLabel: String?
     let tint: Color
 
     var body: some View {
@@ -104,7 +114,7 @@ private struct ActivityHeading: View {
                         .foregroundStyle(TimeRiverTheme.activitySecondary)
                         .lineLimit(1)
                 } else {
-                    Text("正在计时")
+                    Text(runningLabel ?? "正在计时")
                         .font(.caption)
                         .foregroundStyle(tint)
                 }
@@ -114,17 +124,19 @@ private struct ActivityHeading: View {
             Image(systemName: "waveform")
                 .font(.subheadline)
                 .foregroundStyle(tint)
-                .accessibilityLabel("正在计时")
+                .accessibilityLabel(runningLabel ?? "正在计时")
         }
     }
 }
 
 private struct StopButton: View {
     let entryID: UUID
+    let stopLabel: String?
+    let stopAccessibility: String?
 
     var body: some View {
         Button(intent: FlutterStopRecordingIntent(entryID: entryID)) {
-            Label("结束", systemImage: "stop.fill")
+            Label(stopLabel ?? "结束", systemImage: "stop.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(TimeRiverTheme.activityInk)
                 .padding(.horizontal, 16)
@@ -133,7 +145,7 @@ private struct StopButton: View {
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
-        .accessibilityLabel("结束计时并保存")
+        .accessibilityLabel(stopAccessibility ?? "结束计时并保存")
     }
 }
 
