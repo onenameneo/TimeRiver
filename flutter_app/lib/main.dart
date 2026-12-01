@@ -434,6 +434,7 @@ class _RiverHomeState extends State<_RiverHome>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final dockItems = _dockItems(l10n);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
     body: LayoutBuilder(
       builder: (context, constraints) {
@@ -442,16 +443,12 @@ class _RiverHomeState extends State<_RiverHome>
         final sidebarExpanded =
             _sidebarExpanded ?? constraints.maxHeight >= 600;
         final theme = Theme.of(context);
-        final dock = prism.NavigationDock(
-          destinations: dockItems,
-          selectedIndex: _tab,
-          onSelected: _select,
-        );
+        final showDock = !wide && !keyboardOpen;
         final active = _store.active;
-        final showStrip = !wide && _tab != 0 && active != null;
-        final timelineBottom = wide
-            ? 24.0
-            : prism.NavigationDock.insetOf(context) + 16;
+        final showStrip = showDock && _tab != 0 && active != null;
+        final timelineBottom = showDock
+            ? prism.NavigationDock.insetOf(context) + 16
+            : 24.0;
         final otherBottom =
             timelineBottom + (showStrip ? _stripHeight + _stripGap : 0);
         final pages = [
@@ -522,40 +519,45 @@ class _RiverHomeState extends State<_RiverHome>
                     fit: StackFit.expand,
                     children: [
                       content,
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (showStrip)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  _stripGap,
-                                ),
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 320,
-                                    ),
-                                    child: TickerMode(
-                                      enabled: _foreground,
-                                      child: MediaQuery.withClampedTextScaling(
-                                        maxScaleFactor: 1.4,
-                                        child: _timerStrip(context, active),
+                      if (!keyboardOpen)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (showStrip)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    _stripGap,
+                                  ),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 320,
+                                      ),
+                                      child: TickerMode(
+                                        enabled: _foreground,
+                                        child: MediaQuery.withClampedTextScaling(
+                                          maxScaleFactor: 1.4,
+                                          child: _timerStrip(context, active),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
+                              prism.NavigationDock(
+                                destinations: dockItems,
+                                selectedIndex: _tab,
+                                onSelected: _select,
                               ),
-                            dock,
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
                     ],
                   ),
           ),

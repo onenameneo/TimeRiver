@@ -621,13 +621,49 @@ class _NoteEditor extends StatefulWidget {
   State<_NoteEditor> createState() => _NoteEditorState();
 }
 
-class _NoteEditorState extends State<_NoteEditor> {
+class _NoteEditorState extends State<_NoteEditor> with WidgetsBindingObserver {
   final _focus = FocusNode();
+  bool _ensureScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _focus.addListener(_onFocusChanged);
+  }
 
   @override
   void dispose() {
+    _focus.removeListener(_onFocusChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _focus.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() => _scheduleEnsureVisible();
+
+  void _onFocusChanged() {
+    if (_focus.hasFocus) _scheduleEnsureVisible();
+  }
+
+  void _scheduleEnsureVisible() {
+    if (!_focus.hasFocus || _ensureScheduled) return;
+    _ensureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensureScheduled = false;
+      if (!mounted || !_focus.hasFocus) return;
+      final box = context.findRenderObject() as RenderBox?;
+      final scrollable = Scrollable.maybeOf(context);
+      if (box == null || scrollable == null || !box.hasSize) return;
+      // Keep the whole card clear of the keyboard when it fits in the viewport.
+      if (box.size.height <= scrollable.position.viewportDimension) {
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
   }
 
   @override

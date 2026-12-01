@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/navigation_dock.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/sidebar.dart' as prism;
 import 'package:time_river/main.dart';
@@ -345,4 +346,53 @@ void main() {
     semantics.dispose();
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'reflection note editor is not obscured by floating navigation when keyboard is open',
+    (tester) async {
+      addTearDown(tester.view.resetViewInsets);
+      final store = await _launch(tester, const Size(375, 812));
+      await tester.runAsync(() => store.start(store.categories.first.id));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('复盘'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RiverElapsed).hitTestable(), findsOneWidget);
+
+      final note = find.byKey(const ValueKey('reflection-note'));
+      await tester.ensureVisible(note);
+      await tester.pumpAndSettle();
+      await tester.tap(note);
+      await tester.pump();
+
+      const keyboardHeight = 300.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboardHeight);
+      await tester.pumpAndSettle();
+
+      final dock = find.byType(prism.NavigationDock);
+      expect(dock.hitTestable(), findsNothing);
+      expect(find.byType(RiverElapsed).hitTestable(), findsNothing);
+
+      await tester.enterText(note, '第一行\n第二行');
+      await tester.pumpAndSettle();
+      final noteRect = tester.getRect(note);
+      expect(
+        noteRect.bottom,
+        lessThanOrEqualTo(812 - keyboardHeight),
+        reason: 'Reflection note $noteRect extends under the keyboard',
+      );
+      expect(note.hitTestable(), findsOneWidget);
+
+      // Closing the keyboard restores the navigation dock and timer strip cleanly.
+      await tester.tap(find.text('完成'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(dock.hitTestable(), findsOneWidget);
+      expect(find.byType(RiverElapsed).hitTestable(), findsOneWidget);
+      await tester.tap(find.text('时间流'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
