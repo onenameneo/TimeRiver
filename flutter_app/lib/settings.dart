@@ -7,6 +7,7 @@ import 'package:prism_ui/popup.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
 
+import 'about.dart';
 import 'app_localizations.dart';
 import 'goals.dart';
 import 'record_forms.dart';
@@ -92,6 +93,19 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            _GroupTitle(title: l10n.aboutSection),
+            _Group(
+              children: [
+                _Row(
+                  title: l10n.aboutApp,
+                  leading: const Icon(Icons.info_outline_rounded),
+                  value: 'v$appVersion',
+                  onPressed: () =>
+                      pushSecondaryPage(context, const AboutPage()),
                 ),
               ],
             ),

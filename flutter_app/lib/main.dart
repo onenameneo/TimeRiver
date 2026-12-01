@@ -17,6 +17,7 @@ import 'package:prism_ui/sidebar.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
 import 'package:prism_ui/view_scope.dart' as prism;
 
+import 'about.dart';
 import 'app_localizations.dart';
 import 'insights.dart';
 import 'record_forms.dart';
@@ -25,7 +26,10 @@ import 'river_scene.dart';
 import 'river_ui.dart';
 import 'settings.dart';
 
-void main() => runApp(const TimeRiverApp());
+void main() {
+  registerAppLicenses();
+  runApp(const TimeRiverApp());
+}
 
 const _stripHeight = 52.0;
 const _stripGap = 8.0;

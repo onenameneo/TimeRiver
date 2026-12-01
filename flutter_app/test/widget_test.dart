@@ -7,6 +7,7 @@ import 'package:prism_ui/liquid_glass.dart' as prism;
 import 'package:prism_ui/navigation_dock.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/sidebar.dart' as prism;
+import 'package:time_river/about.dart';
 import 'package:time_river/main.dart';
 import 'package:time_river/river_model.dart';
 import 'package:time_river/river_ui.dart';
@@ -466,5 +467,53 @@ void main() {
     await tester.tap(find.text('Start recording'));
     await tester.pumpAndSettle();
     expect(find.text('Work'), findsWidgets);
+  });
+
+  test('appVersion matches pubspec.yaml', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final match = RegExp(
+      r'^version:\s*([^\s+]+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
+    expect(match, isNotNull);
+    expect(appVersion, match!.group(1));
+  });
+
+  testWidgets('settings opens about page and open-source licenses', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final folder = Directory.systemTemp.createTempSync('time-river-about-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final store = (await tester.runAsync(
+      () => RiverStore.open(File('${folder.path}/data.json')),
+    ))!;
+    addTearDown(store.dispose);
+    await tester.pumpWidget(TimeRiverApp(store: store));
+    await tester.pump();
+
+    final dock = find.byType(prism.NavigationDock);
+    await tester.tap(find.descendant(of: dock, matching: find.text('设置')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('关于 Time River'));
+    await tester.pumpAndSettle();
+    expect(find.text('版本 $appVersion'), findsOneWidget);
+    expect(find.textContaining('MIT'), findsWidgets);
+    expect(find.textContaining('prism_ui'), findsOneWidget);
+
+    await tester.tap(find.text('开源许可'));
+    await tester.pumpAndSettle();
+    expect(find.text('time_river'), findsOneWidget);
+    expect(find.text('prism_ui'), findsOneWidget);
+
+    await tester.tap(find.text('prism_ui'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('GPL-3.0'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

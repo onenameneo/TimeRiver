@@ -60,6 +60,23 @@ class AppLocalizations {
   String get glassOff => zh ? '关闭' : 'Off';
   String get glassStandard => zh ? '标准' : 'Standard';
   String get glassUltra => zh ? '极致' : 'Ultra';
+  String get aboutSection => zh ? '关于' : 'About';
+  String get aboutApp => zh ? '关于 Time River' : 'About Time River';
+  String versionLabel(String version) => zh ? '版本 $version' : 'Version $version';
+  String get appTagline => zh
+      ? '离线优先的时间记录与复盘应用，记录仅保存在本机。'
+      : 'Offline-first time tracking and review. Every record stays on your device.';
+  String get sourceLicense => zh ? '开源协议' : 'License';
+  String get sourceLicenseValue => 'MIT';
+  String get sourceLicenseNote => zh
+      ? '本仓库源码采用 MIT 协议开源。应用界面依赖 prism_ui（GPL-3.0），分发安装包整体遵循 GPL-3.0 协议。'
+      : 'The source code is licensed under MIT. The UI depends on prism_ui (GPL-3.0), so distributed builds comply with GPL-3.0 as a whole.';
+  String get sourceRepository => zh ? '开源仓库' : 'Source repository';
+  String get linkCopied => zh ? '已复制仓库链接' : 'Repository link copied';
+  String get openSourceLicenses => zh ? '开源许可' : 'Open-source licenses';
+  String get loadingLicenses => zh ? '正在读取许可信息' : 'Loading licenses';
+  String licenseCount(int count) =>
+      zh ? '$count 份许可' : (count == 1 ? '1 license' : '$count licenses');
 
   // Timeline.
   String get loadError =>

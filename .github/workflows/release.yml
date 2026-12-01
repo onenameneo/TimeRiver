@@ -1,0 +1,117 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate tag matches pubspec.yaml version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          TAG_VERSION="${TAG#v}"
+          PUBSPEC_VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)"
+          echo "Tag version: ${TAG_VERSION}"
+          echo "pubspec.yaml version: ${PUBSPEC_VERSION}"
+          if [ "${TAG_VERSION}" != "${PUBSPEC_VERSION}" ]; then
+            echo "::error::Tag ${TAG} does not match pubspec.yaml version ${PUBSPEC_VERSION}"
+            exit 1
+          fi
+          echo "APP_VERSION=${TAG_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Verify Android signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required secret ANDROID_${name}"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Configure Android release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          printf '%s' "${KEYSTORE_BASE64}" | tr -d '\n\r ' | base64 -d > android/app/release.jks
+          {
+            printf 'storePassword=%s\n' "${KEYSTORE_PASSWORD}"
+            printf 'keyPassword=%s\n' "${KEY_PASSWORD}"
+            printf 'keyAlias=%s\n' "${KEY_ALIAS}"
+            printf 'storeFile=release.jks\n'
+          } > android/key.properties
+
+      - name: Build signed Android APKs
+        run: |
+          flutter build apk --release --dart-define="APP_VERSION=${APP_VERSION}"
+          flutter build apk --release --split-per-abi --dart-define="APP_VERSION=${APP_VERSION}"
+
+      - name: Package release assets
+        run: |
+          mkdir -p release-assets
+          TAG="${GITHUB_REF_NAME}"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "release-assets/time-river-${TAG}-android.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            "release-assets/time-river-${TAG}-android-arm64-v8a.apk"
+          (
+            cd release-assets
+            sha256sum *.apk > SHA256SUMS.txt
+          )
+          ls -lh release-assets
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f android/app/release.jks android/key.properties
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          body: |
+            ### Downloads
+
+            - **`time-river-${{ github.ref_name }}-android-arm64-v8a.apk`** — smaller APK for modern 64-bit Android phones (recommended)
+            - **`time-river-${{ github.ref_name }}-android.apk`** — universal APK for any Android device
+            - **`SHA256SUMS.txt`** — SHA-256 checksums
+
+            ### License
+
+            Time River's source code is licensed under MIT. These APK builds include `prism_ui` (GPL-3.0) and are distributed in compliance with GPL-3.0.
+          files: |
+            flutter_app/release-assets/time-river-${{ github.ref_name }}-android-arm64-v8a.apk
+            flutter_app/release-assets/time-river-${{ github.ref_name }}-android.apk
+            flutter_app/release-assets/SHA256SUMS.txt
