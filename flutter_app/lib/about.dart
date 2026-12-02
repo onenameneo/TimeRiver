@@ -50,7 +50,7 @@ class AboutPage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return RiverPage(
       title: l10n.aboutApp,
-      child: Center(
+      builder: (context) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
@@ -246,7 +246,7 @@ class _PackageLicenseDetailPage extends StatelessWidget {
     );
     return RiverPage(
       title: item.package,
-      child: Center(
+      builder: (context) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: ListView.separated(

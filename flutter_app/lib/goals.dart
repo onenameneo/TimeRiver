@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/card_surface.dart' as prism show PressLook;
 import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/shape.dart' as prism;
+import 'package:prism_ui/slider.dart' as prism;
 
 import 'record_forms.dart';
 import 'app_localizations.dart';
@@ -358,7 +362,6 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
               (span?.seconds(entry) ?? _fullSeconds(entry)),
         );
       }
-      final gutter = riverPageGutter(context);
       return RiverPage(
         title: app.goalDetails,
         actions: [
@@ -369,19 +372,21 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
             child: Text(app.edit),
           ),
         ],
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: CustomScrollView(
-              key: PageStorageKey(('goal', goal.id, span?.start)),
-              slivers: [
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    gutter,
-                    riverPageTopInset(context),
-                    gutter,
-                    12,
-                  ),
+        builder: (context) {
+          final gutter = riverPageGutter(context);
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: CustomScrollView(
+                key: PageStorageKey(('goal', goal.id, span?.start)),
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      riverPageTopInset(context),
+                      gutter,
+                      records.isEmpty ? 24 : 12,
+                    ),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -493,7 +498,8 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
               ],
             ),
           ),
-        ),
+        );
+        },
       );
     },
   );
@@ -617,7 +623,7 @@ Widget _heading(BuildContext context, String title) =>
     Semantics(header: true, child: Text(title, style: riverHeading(context)));
 
 Widget _goalIcon(BuildContext context, Goal goal, {double size = 44}) {
-  final tint = goal.color.tint(context);
+  final tint = goal.tint(context);
   return Container(
     width: size,
     height: size,
@@ -652,7 +658,7 @@ Widget _goalLink(
 }
 
 void _showGoalForm(BuildContext context, RiverStore store, [Goal? goal]) {
-  showRiverForm(context, _GoalForm(store: store, goal: goal), height: 560);
+  showRiverForm(context, _GoalForm(store: store, goal: goal), height: 620);
 }
 
 class _GoalForm extends StatefulWidget {
@@ -672,6 +678,11 @@ class _GoalFormState extends State<_GoalForm> {
     text: widget.goal?.subtitle ?? '',
   );
   late RiverColor _color = widget.goal?.color ?? RiverColor.mint;
+  late int? _customRgb = widget.goal?.customRgb;
+  late HSLColor? _customHsl = _customRgb == null
+      ? null
+      : HSLColor.fromColor(Color(0xff000000 | (_customRgb! & 0xffffff)));
+  bool _customOpen = false;
   bool _saving = false;
   bool _failed = false;
 
@@ -694,6 +705,7 @@ class _GoalFormState extends State<_GoalForm> {
         title: _title.text.trim(),
         subtitle: _subtitle.text.trim(),
         color: _color,
+        customRgb: _customRgb,
         dailyTargetMinutes: widget.goal?.dailyTargetMinutes ?? 120,
       );
       if (mounted) Navigator.pop(context);
@@ -707,6 +719,28 @@ class _GoalFormState extends State<_GoalForm> {
     }
   }
 
+  void _selectCustom() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (_customRgb == null) {
+        final base = HSLColor.fromColor(_color.tint(context));
+        final hsl = base.withLightness(base.lightness.clamp(0.15, 0.85));
+        _customHsl = hsl;
+        _customRgb = hsl.toColor().toARGB32() & 0xffffff;
+        _customOpen = true;
+      } else {
+        _customOpen = !_customOpen;
+      }
+    });
+  }
+
+  void _updateCustomHsl(HSLColor hsl) {
+    setState(() {
+      _customHsl = hsl;
+      _customRgb = hsl.toColor().toARGB32() & 0xffffff;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppLocalizations.of(context);
@@ -716,7 +750,8 @@ class _GoalFormState extends State<_GoalForm> {
       dirty:
           _title.text.trim() != (widget.goal?.title ?? '') ||
           _subtitle.text.trim() != (widget.goal?.subtitle ?? '') ||
-          _color != (widget.goal?.color ?? RiverColor.mint),
+          _color != (widget.goal?.color ?? RiverColor.mint) ||
+          _customRgb != widget.goal?.customRgb,
       onClose: () => Navigator.pop(context),
       actionLabel: app.save,
       onAction: _saving ? null : _save,
@@ -754,22 +789,345 @@ class _GoalFormState extends State<_GoalForm> {
               enabled: !_saving,
               textInputAction: TextInputAction.done,
             ),
-            RiverFormPicker(
-              label: app.color,
-              value: app.colorName(_color),
-              choices: [
-                for (final color in RiverColor.values)
-                  RiverFormChoice(
-                    app.colorName(color),
-                    color == _color,
-                    () => setState(() => _color = color),
-                  ),
-              ],
+            _GoalColorPicker(
+              selected: _color,
+              customRgb: _customRgb,
+              customHsl: _customHsl,
+              customOpen: _customOpen,
               enabled: !_saving,
+              onSelectPreset: (color) => setState(() {
+                _color = color;
+                _customRgb = null;
+                _customOpen = false;
+              }),
+              onTapCustom: _selectCustom,
+              onChangeCustom: _updateCustomHsl,
             ),
           ],
         ),
       ],
     );
+  }
+}
+
+class _GoalColorPicker extends StatelessWidget {
+  const _GoalColorPicker({
+    required this.selected,
+    required this.customRgb,
+    required this.customHsl,
+    required this.customOpen,
+    required this.enabled,
+    required this.onSelectPreset,
+    required this.onTapCustom,
+    required this.onChangeCustom,
+  });
+
+  final RiverColor selected;
+  final int? customRgb;
+  final HSLColor? customHsl;
+  final bool customOpen, enabled;
+  final ValueChanged<RiverColor> onSelectPreset;
+  final VoidCallback onTapCustom;
+  final ValueChanged<HSLColor> onChangeCustom;
+
+  static const _hueColors = [
+    Color(0xFFFF0000),
+    Color(0xFFFFFF00),
+    Color(0xFF00FF00),
+    Color(0xFF00FFFF),
+    Color(0xFF0000FF),
+    Color(0xFFFF00FF),
+    Color(0xFFFF0000),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final activeTint = customRgb == null
+        ? selected.tint(context)
+        : Color(0xff000000 | (customRgb! & 0xffffff));
+    final hsl = customHsl ?? HSLColor.fromColor(activeTint);
+    final hex = (customRgb ?? (activeTint.toARGB32() & 0xffffff))
+        .toRadixString(16)
+        .padLeft(6, '0')
+        .toUpperCase();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+
+    final customPanel = customOpen && customRgb != null
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Row(
+                  children: [
+                    Text(app.customColor, style: riverListSubtitle(context)),
+                    const Spacer(),
+                    Text(
+                      '#$hex',
+                      key: const ValueKey('goal-custom-hex'),
+                      style: riverListSubtitle(context).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                Semantics(
+                  label: app.colorHue,
+                  child: prism.Slider(
+                    key: const ValueKey('goal-hue-slider'),
+                    value: hsl.hue,
+                    min: 0,
+                    max: 360,
+                    onChanged: enabled
+                        ? (hue) => onChangeCustom(hsl.withHue(hue))
+                        : null,
+                    shape: _ColorSliderShape(
+                      colors: _hueColors,
+                      thumbColor: HSLColor.fromAHSL(1, hsl.hue, 1, 0.5).toColor(),
+                    ),
+                  ),
+                ),
+                Semantics(
+                  label: app.colorSaturation,
+                  child: prism.Slider(
+                    key: const ValueKey('goal-sat-slider'),
+                    value: hsl.saturation,
+                    min: 0,
+                    max: 1,
+                    onChanged: enabled
+                        ? (sat) => onChangeCustom(hsl.withSaturation(sat))
+                        : null,
+                    shape: _ColorSliderShape(
+                      colors: [
+                        hsl.withSaturation(0).toColor(),
+                        hsl.withSaturation(1).toColor(),
+                      ],
+                      thumbColor: activeTint,
+                    ),
+                  ),
+                ),
+                Semantics(
+                  label: app.colorLightness,
+                  child: prism.Slider(
+                    key: const ValueKey('goal-light-slider'),
+                    value: hsl.lightness,
+                    min: 0.15,
+                    max: 0.85,
+                    onChanged: enabled
+                        ? (light) => onChangeCustom(hsl.withLightness(light))
+                        : null,
+                    shape: _ColorSliderShape(
+                      colors: [
+                        hsl.withLightness(0.15).toColor(),
+                        hsl.withLightness(0.5).toColor(),
+                        hsl.withLightness(0.85).toColor(),
+                      ],
+                      thumbColor: activeTint,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : const SizedBox(width: double.infinity);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            height: riverRowHeight,
+            child: Row(
+              children: [
+                Text(
+                  app.color,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: activeTint,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  customRgb == null ? app.colorName(selected) : app.customColor,
+                  style: riverListSubtitle(context).copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const cell = RiverColorSwatch.size, minGap = 6.0;
+              final columns = math.max(
+                1,
+                ((constraints.maxWidth + minGap) / (cell + minGap)).floor(),
+              );
+              final gap = columns > 1
+                  ? ((constraints.maxWidth - columns * cell) / (columns - 1))
+                        .floorToDouble()
+                  : 0.0;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final color in RiverColor.values)
+                    RiverColorSwatch(
+                      key: ValueKey('goal-color-${color.name}'),
+                      tint: color.tint(context),
+                      label: app.colorName(color),
+                      selected: customRgb == null && color == selected,
+                      onPressed: enabled ? () => onSelectPreset(color) : null,
+                    ),
+                  if (customRgb != null)
+                    RiverColorSwatch(
+                      key: const ValueKey('goal-custom-color'),
+                      tint: activeTint,
+                      label: app.customColor,
+                      selected: true,
+                      onPressed: enabled ? onTapCustom : null,
+                    )
+                  else
+                    Semantics(
+                      button: true,
+                      selected: false,
+                      label: app.customColor,
+                      child: SizedBox.square(
+                        dimension: RiverColorSwatch.size,
+                        child: prism.PressSurface(
+                          key: const ValueKey('goal-custom-color'),
+                          fill: Colors.transparent,
+                          shape: prism.AppShape.circle,
+                          childFills: true,
+                          tapTarget: const Size(48, 48),
+                          onPressed: enabled ? onTapCustom : null,
+                          child: Center(
+                            child: Container(
+                              width: RiverColorSwatch.dot,
+                              height: RiverColorSwatch.dot,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: SweepGradient(colors: _hueColors),
+                              ),
+                              alignment: Alignment.center,
+                              child: Container(
+                                width: 18,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  color: riverSheetCardColor(context),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.add_rounded,
+                                  size: 14,
+                                  color: colors.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        if (reduce)
+          customPanel
+        else
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: customPanel,
+          ),
+      ],
+    );
+  }
+}
+
+class _ColorSliderShape extends prism.SliderShape {
+  const _ColorSliderShape({required this.colors, required this.thumbColor});
+
+  final List<Color> colors;
+  final Color thumbColor;
+
+  @override
+  double get height => 44;
+
+  @override
+  double get thumbInset => 12;
+
+  @override
+  void paint(
+    Canvas canvas,
+    Size size, {
+    required double value,
+    required double activation,
+    required bool enabled,
+    required int? divisions,
+    required TextDirection textDirection,
+  }) {
+    final trackRect = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: size.width - thumbInset * 2 + 16,
+      height: 16,
+    );
+    final rrect = RRect.fromRectAndRadius(trackRect, const Radius.circular(8));
+    final trackColors = textDirection == TextDirection.rtl
+        ? colors.reversed.toList()
+        : colors;
+    if (!enabled) {
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()..color = const Color(0x80FFFFFF),
+      );
+    }
+    canvas.drawRRect(
+      rrect,
+      Paint()..shader = LinearGradient(colors: trackColors).createShader(trackRect),
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = const Color(0x26000000),
+    );
+    final t = textDirection == TextDirection.rtl ? 1 - value : value;
+    final cx = thumbInset + (size.width - thumbInset * 2) * t;
+    final cy = size.height / 2;
+    final radius = 11.0 + 1.5 * activation;
+    canvas.drawCircle(
+      Offset(cx, cy + 1),
+      radius,
+      Paint()..color = const Color(0x33000000),
+    );
+    canvas.drawCircle(
+      Offset(cx, cy),
+      radius,
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
+    canvas.drawCircle(Offset(cx, cy), radius - 3, Paint()..color = thumbColor);
+    if (!enabled) {
+      canvas.restore();
+    }
   }
 }

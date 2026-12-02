@@ -415,7 +415,7 @@ class _InsightsPageState extends State<InsightsPage> {
               title: goal.completedAt == null
                   ? goal.title
                   : l10n.goalCompletedTitle(goal.title),
-              tint: goal.color.tint(context),
+              tint: goal.tint(context),
               seconds: amounts[goal.id]!,
               denominator: denominator,
               periodName: periodName,

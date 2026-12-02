@@ -77,19 +77,17 @@ class SettingsPage extends StatelessWidget {
                     context,
                     RiverPage(
                       title: l10n.goals,
-                      child: Builder(
-                        builder: (context) => GoalsPage(
-                          store: store,
-                          onEditEntry: (entry) => showRiverForm(
-                            context,
-                            EntryForm(
-                              store: store,
-                              date: entry.startedAt,
-                              entry: entry,
-                            ),
+                      builder: (context) => GoalsPage(
+                        store: store,
+                        onEditEntry: (entry) => showRiverForm(
+                          context,
+                          EntryForm(
+                            store: store,
+                            date: entry.startedAt,
+                            entry: entry,
                           ),
-                          bottom: 24,
                         ),
+                        bottom: 24,
                       ),
                     ),
                   ),
@@ -193,7 +191,7 @@ class _Appearance extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  const cell = _ThemeColorSwatch.size, minGap = 6.0;
+                  const cell = RiverColorSwatch.size, minGap = 6.0;
                   final columns = math.max(
                     1,
                     ((constraints.maxWidth + minGap) / (cell + minGap)).floor(),
@@ -208,9 +206,10 @@ class _Appearance extends StatelessWidget {
                     runSpacing: gap,
                     children: [
                       for (final color in RiverColor.values)
-                        _ThemeColorSwatch(
+                        RiverColorSwatch(
                           key: ValueKey('theme-color-${color.name}'),
-                          color: color,
+                          tint: color.tint(context),
+                          label: l10n.accentColorLabel(l10n.colorName(color)),
                           selected: color == store.themeColor,
                           onPressed: () =>
                               _save(context, store.setThemeColor(color)),
@@ -360,69 +359,6 @@ class _Row extends StatelessWidget {
                   ],
                 ),
               ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemeColorSwatch extends StatelessWidget {
-  const _ThemeColorSwatch({
-    super.key,
-    required this.color,
-    required this.selected,
-    required this.onPressed,
-  });
-  static const double size = 44, dot = 32;
-  final RiverColor color;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tint = color.tint(context);
-    final check = tint.computeLuminance() > .5
-        ? const Color(0xFF000000)
-        : const Color(0xFFFFFFFF);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: l10n.accentColorLabel(l10n.colorName(color)),
-      child: SizedBox.square(
-        dimension: size,
-        child: prism.PressSurface(
-          fill: Colors.transparent,
-          shape: prism.AppShape.circle,
-          ringStandsOff: selected,
-          selected: selected,
-          childFills: true,
-          tapTarget: const Size(48, 48),
-          onPressed: onPressed,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (selected)
-                DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: prism.AppShape.circle.copyWith(
-                      side: BorderSide(color: tint, width: 2.5),
-                    ),
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-              SizedBox.square(
-                dimension: dot,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: tint,
-                    shape: prism.AppShape.circle,
-                  ),
-                ),
-              ),
-              if (selected) Icon(Icons.check_rounded, size: 18, color: check),
-            ],
-          ),
         ),
       ),
     );

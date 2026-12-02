@@ -235,4 +235,60 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'goal form picks preset swatches visually and supports custom colors',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        host(GoalsPage(store: store, onEditEntry: (_) {})),
+      );
+      await tester.tap(find.text('添加第一个目标'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).first, '自定义目标');
+      // Preset color swatches are directly tappable without opening a text list.
+      await tester.tap(find.byKey(const ValueKey('goal-color-purple')));
+      await tester.pumpAndSettle();
+      expect(find.text('紫色'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('goal-custom-color')));
+      await tester.pumpAndSettle();
+      final hueSlider = find.byKey(const ValueKey('goal-hue-slider'));
+      expect(hueSlider, findsOneWidget);
+      expect(find.byKey(const ValueKey('goal-sat-slider')), findsOneWidget);
+      expect(find.byKey(const ValueKey('goal-light-slider')), findsOneWidget);
+
+      await tester.drag(hueSlider, const Offset(-90, 0));
+      await tester.pumpAndSettle();
+      final hexText = tester
+          .widget<Text>(find.byKey(const ValueKey('goal-custom-hex')))
+          .data!;
+      final expectedRgb = int.parse(hexText.substring(1), radix: 16);
+
+      await tapAndSave(tester, find.byTooltip('保存'));
+      final saved = store.goals.single;
+      expect(saved.customRgb, expectedRgb);
+      final flag = tester.widget<Icon>(find.byIcon(Icons.flag_rounded).last);
+      expect(flag.color, Color(0xff000000 | expectedRgb));
+
+      // Reopen edit form, check custom color is preserved, then switch to preset.
+      await tester.tap(find.text('自定义目标'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('goal-custom-color')));
+      await tester.pumpAndSettle();
+      expect(find.text(hexText), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('goal-color-blue')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('goal-hue-slider')), findsNothing);
+      await tapAndSave(tester, find.byTooltip('保存'));
+      expect(store.goals.single.customRgb, isNull);
+      expect(store.goals.single.color, RiverColor.blue);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/navigation_dock.dart' as prism;
 import 'package:prism_ui/press_surface.dart' as prism;
+import 'package:prism_ui/scaffold.dart' as prism;
 import 'package:prism_ui/sidebar.dart' as prism;
 import 'package:time_river/main.dart';
 import 'package:time_river/record_forms.dart';
@@ -391,6 +392,76 @@ void main() {
       expect(find.byType(RiverElapsed).hitTestable(), findsOneWidget);
       await tester.tap(find.text('时间流'));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'secondary RiverPage screens clear their floating app bar',
+    (tester) async {
+      addTearDown(tester.view.resetPadding);
+      tester.view.padding = const FakeViewPadding(top: 44);
+      final store = await _launch(tester, const Size(375, 812));
+      await tester.runAsync(
+        () => store.saveGoal(
+          title: '布局检查目标',
+          subtitle: '副标题',
+          color: RiverColor.blue,
+          dailyTargetMinutes: 60,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      void expectClearsAppBar(Finder contentFinder, String page) {
+        final appBarRect = tester.getRect(find.byType(prism.AppBar).last);
+        final contentRect = tester.getRect(contentFinder);
+        expect(
+          contentRect.top,
+          greaterThanOrEqualTo(appBarRect.bottom),
+          reason: '$page content $contentRect overlaps AppBar $appBarRect',
+        );
+      }
+
+      final dock = find.byType(prism.NavigationDock);
+      await tester.tap(find.descendant(of: dock, matching: find.text('设置')));
+      await tester.pumpAndSettle();
+      expectClearsAppBar(find.byType(RiverGroup).first, 'SettingsPage');
+
+      await tester.tap(find.text('外观'));
+      await tester.pumpAndSettle();
+      expectClearsAppBar(find.byType(RiverCard).first, 'AppearancePage');
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('目标管理'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('布局检查目标'));
+      await tester.pumpAndSettle();
+      expectClearsAppBar(find.byType(RiverCard).first, 'GoalDetailPage');
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('关于 Time River'));
+      await tester.pumpAndSettle();
+      expectClearsAppBar(find.byType(RiverCard).first, 'AboutPage');
+
+      await tester.tap(find.text('开源许可'));
+      await tester.pumpAndSettle();
+      expectClearsAppBar(
+        find.byType(RiverGroup).first,
+        'OpenSourceLicensesPage',
+      );
+
+      await tester.tap(find.text('prism_ui'));
+      await tester.pumpAndSettle();
+      expectClearsAppBar(
+        find.byType(RiverCard).first,
+        'PackageLicenseDetailPage',
+      );
+
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

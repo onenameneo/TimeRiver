@@ -119,12 +119,14 @@ class Goal {
     required this.title,
     required this.subtitle,
     required this.color,
+    this.customRgb,
     required this.dailyTargetMinutes,
     required this.createdAt,
     this.completedAt,
   });
   final String id, title, subtitle;
   final RiverColor color;
+  final int? customRgb;
   final int dailyTargetMinutes;
   final DateTime createdAt;
   final DateTime? completedAt;
@@ -134,6 +136,7 @@ class Goal {
     title: json['title'] as String,
     subtitle: json['subtitle'] as String,
     color: RiverColor.values.byName(json['color'] as String),
+    customRgb: json['customRgb'] as int?,
     dailyTargetMinutes: json['dailyTargetMinutes'] as int,
     createdAt: _date(json['createdAt']),
     completedAt: json['completedAt'] == null
@@ -145,6 +148,7 @@ class Goal {
     'title': title,
     'subtitle': subtitle,
     'color': color.name,
+    if (customRgb != null) 'customRgb': customRgb,
     'dailyTargetMinutes': dailyTargetMinutes,
     'createdAt': _millis(createdAt),
     'completedAt': _millis(completedAt),
@@ -531,10 +535,12 @@ class RiverStore extends ChangeNotifier {
     required String title,
     required String subtitle,
     required RiverColor color,
+    int? customRgb,
     required int dailyTargetMinutes,
   }) => _change(() {
     final name = title.trim();
-    if (name.isEmpty || dailyTargetMinutes < 1 || dailyTargetMinutes > 1440) {
+    if (name.isEmpty || dailyTargetMinutes < 1 || dailyTargetMinutes > 1440 ||
+        (customRgb != null && (customRgb < 0 || customRgb > 0xffffff))) {
       throw const RiverInputError(RiverErrorCode.goalFields);
     }
     final previous = goals.where((g) => g.id == id).firstOrNull;
@@ -543,6 +549,7 @@ class RiverStore extends ChangeNotifier {
       title: name,
       subtitle: subtitle.trim(),
       color: color,
+      customRgb: customRgb,
       dailyTargetMinutes: dailyTargetMinutes,
       createdAt: previous?.createdAt ?? _now(),
       completedAt: previous?.completedAt,
@@ -558,6 +565,7 @@ class RiverStore extends ChangeNotifier {
         title: goal.title,
         subtitle: goal.subtitle,
         color: goal.color,
+        customRgb: goal.customRgb,
         dailyTargetMinutes: goal.dailyTargetMinutes,
         createdAt: goal.createdAt,
         completedAt: goal.completedAt == null ? _now() : null,

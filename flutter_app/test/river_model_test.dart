@@ -137,6 +137,7 @@ void main() {
           title: '故事',
           subtitle: '',
           color: RiverColor.purple,
+          customRgb: 0x3366CC,
           dailyTargetMinutes: 120,
         ),
         store.setAppearance(RiverAppearance.dark),
@@ -152,6 +153,17 @@ void main() {
       expect(restored.categories.last.title, '写作');
       expect(restored.subcategories.last.title, '小说');
       expect(restored.goals.single.completedAt, now);
+      expect(restored.goals.single.customRgb, 0x3366CC);
+      await expectLater(
+        restored.saveGoal(
+          title: '越界',
+          subtitle: '',
+          color: RiverColor.mint,
+          customRgb: 0x1000000,
+          dailyTargetMinutes: 60,
+        ),
+        throwsA(isA<RiverInputError>()),
+      );
       expect(restored.appearance, RiverAppearance.dark);
       expect(restored.themeColor, RiverColor.purple);
       expect(restored.glass, RiverGlass.ultra);

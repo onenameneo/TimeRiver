@@ -57,6 +57,75 @@ extension RiverColorTheme on RiverColor {
   }
 }
 
+extension GoalColor on Goal {
+  Color tint(BuildContext context) => customRgb == null
+      ? color.tint(context)
+      : Color(0xff000000 | (customRgb! & 0xffffff));
+}
+
+class RiverColorSwatch extends StatelessWidget {
+  const RiverColorSwatch({
+    super.key,
+    required this.tint,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+  static const double size = 44, dot = 32;
+  final Color tint;
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final check = tint.computeLuminance() > .5
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: SizedBox.square(
+        dimension: size,
+        child: prism.PressSurface(
+          fill: Colors.transparent,
+          shape: prism.AppShape.circle,
+          ringStandsOff: selected,
+          selected: selected,
+          childFills: true,
+          tapTarget: const Size(48, 48),
+          onPressed: onPressed,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (selected)
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: prism.AppShape.circle.copyWith(
+                      side: BorderSide(color: tint, width: 2.5),
+                    ),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              SizedBox.square(
+                dimension: dot,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: tint,
+                    shape: prism.AppShape.circle,
+                  ),
+                ),
+              ),
+              if (selected) Icon(Icons.check_rounded, size: 18, color: check),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 ThemeData riverTheme(
   Brightness brightness, [
   RiverColor themeColor = RiverColor.mint,
@@ -207,13 +276,15 @@ class RiverPage extends StatelessWidget {
     required this.title,
     this.showBack = true,
     this.actions = const [],
-    required this.child,
-  });
+    this.child,
+    this.builder,
+  }) : assert((child == null) != (builder == null));
 
   final String title;
   final bool showBack;
   final List<Widget> actions;
-  final Widget child;
+  final Widget? child;
+  final WidgetBuilder? builder;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -243,7 +314,10 @@ class RiverPage extends StatelessWidget {
           ),
         ),
       ),
-      body: SafeArea(top: false, child: child),
+      body: SafeArea(
+        top: false,
+        child: builder != null ? Builder(builder: builder!) : child!,
+      ),
     ),
   );
 }

@@ -207,6 +207,10 @@ class AppLocalizations {
   String completedSuffix(String name) =>
       zh ? '$name（已完成）' : '$name (completed)';
   String get icon => zh ? '图标' : 'Icon';
+  String get customColor => zh ? '自定义颜色' : 'Custom color';
+  String get colorHue => zh ? '色相' : 'Hue';
+  String get colorSaturation => zh ? '饱和度' : 'Saturation';
+  String get colorLightness => zh ? '亮度' : 'Lightness';
   String get color => zh ? '颜色' : 'Color';
   String get nameHint => zh ? '必填' : 'Required';
 
