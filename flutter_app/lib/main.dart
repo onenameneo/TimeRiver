@@ -349,9 +349,9 @@ class _RiverHomeState extends State<_RiverHome>
     if (entry == null) {
       await _form(
         TimerStartForm(store: _store, draft: _draft),
-        height: 660,
-        // The pickers sit below the category grid, so the sheet opens tall.
-        detents: const [0.8],
+        height: _store.goals.any((g) => g.completedAt == null) ? 580 : 500,
+        // Leave enough height for subcategories and goals without excess empty space.
+        detents: const [0.76],
       );
       return;
     }
@@ -758,6 +758,7 @@ class _TimelineState extends State<_Timeline> {
             },
           ),
         );
+        final activeGoal = active == null ? null : store.goalFor(active);
         final readoutStyle = riverReadout(context, active == null ? 24 : 40);
         final readout = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -782,6 +783,22 @@ class _TimelineState extends State<_Timeline> {
                 seconds: (now) =>
                     now.difference(active.startedAt).inSeconds.toDouble(),
                 style: readoutStyle,
+              ),
+            if (activeGoal != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  riverColorDot(activeGoal.tint(context)),
+                  Flexible(
+                    child: Text(
+                      activeGoal.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: riverMuted(context),
+                    ),
+                  ),
+                ],
               ),
           ],
         );

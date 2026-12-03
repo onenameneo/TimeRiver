@@ -63,6 +63,15 @@ extension GoalColor on Goal {
       : Color(0xff000000 | (customRgb! & 0xffffff));
 }
 
+Widget riverColorDot(Color color, {double size = 8}) => ExcludeSemantics(
+  child: SizedBox.square(
+    dimension: size,
+    child: DecoratedBox(
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    ),
+  ),
+);
+
 class RiverColorSwatch extends StatelessWidget {
   const RiverColorSwatch({
     super.key,
@@ -743,7 +752,21 @@ Widget entryTile(
               color: end == null ? colors.primary : colors.onSurfaceVariant,
             ),
           ),
-          if (goal != null) Text(goal.title, style: riverListSubtitle(context)),
+          if (goal != null)
+            Row(
+              spacing: 6,
+              children: [
+                riverColorDot(goal.tint(context)),
+                Flexible(
+                  child: Text(
+                    goal.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: riverListSubtitle(context),
+                  ),
+                ),
+              ],
+            ),
           if (adaptive) duration,
         ],
       ),

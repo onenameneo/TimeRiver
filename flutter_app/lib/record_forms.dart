@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:prism_ui/card_surface.dart' as prism show PressLook;
-import 'package:prism_ui/chip.dart' as prism;
 import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/dialog.dart' as prism;
 import 'package:prism_ui/inherited.dart' as prism;
@@ -91,11 +90,55 @@ class _TimerStartFormState extends State<TimerStartForm> {
     final store = widget.store;
     final draft = widget.draft;
     final goals = store.goals.where((g) => g.completedAt == null).toList();
+    final subcategories = draft.categoryId == null
+        ? const <ActivitySubcategory>[]
+        : store.subcategories
+              .where((s) => s.categoryId == draft.categoryId)
+              .toList();
+    final selectedGoal = goals.any((g) => g.id == draft.goalId)
+        ? draft.goalId
+        : null;
     final colors = Theme.of(context).colorScheme;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final subcategorySection = subcategories.isEmpty
+        ? const SizedBox(width: double.infinity)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: Divider(height: 1),
+              ),
+              _sectionHeader(
+                context,
+                app.subcategoryPicker,
+                trailing: app.optionalField,
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in subcategories)
+                    _choiceChip(
+                      context,
+                      label: app.subcategory(s),
+                      selected: draft.subcategoryId == s.id,
+                      onPressed: _busy
+                          ? null
+                          : () => setState(
+                              () => draft.subcategoryId =
+                                  draft.subcategoryId == s.id ? null : s.id,
+                            ),
+                    ),
+                ],
+              ),
+            ],
+          );
     return RiverFormBody(
       title: app.startRecording,
       busy: _busy,
-      dirty: draft.categoryId != null,
+      dirty: draft.categoryId != null || draft.goalId != null,
       error: _error,
       onClose: () {
         draft.clear();
@@ -105,114 +148,146 @@ class _TimerStartFormState extends State<TimerStartForm> {
       onAction: draft.categoryId == null || _busy ? null : _start,
       children: [
         RiverCard(
-          padding: const EdgeInsets.all(12),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final minWidth = MediaQuery.textScalerOf(context).scale(15) > 22
-                  ? 130
-                  : 84;
-              final count = ((constraints.maxWidth + 8) / (minWidth + 8))
-                  .floor()
-                  .clamp(1, 5);
-              final width = (constraints.maxWidth - 8 * (count - 1)) / count;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final category in store.categories)
-                    SizedBox(
-                      width: width,
-                      child: Semantics(
-                        selected: draft.categoryId == category.id,
-                        child: prism.PressSurface(
-                          fill: draft.categoryId == category.id
-                              ? colors.primaryContainer
-                              : colors.surfaceContainerHighest,
-                          shape: prism.AppShape.md,
-                          look: prism.PressLook.tint,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          onPressed: _busy
-                              ? null
-                              : () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    draft.categoryId = category.id;
-                                    draft.subcategoryId = null;
-                                  });
-                                },
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 56),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                ExcludeSemantics(
-                                  child: Icon(
-                                    draft.categoryId == category.id
-                                        ? Icons.check_rounded
-                                        : categoryIcon(category.symbol),
-                                    color: draft.categoryId == category.id
-                                        ? colors.onPrimaryContainer
-                                        : category.color.tint(context),
-                                    size: 23,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  app.category(category),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.bodyLarge
-                                      ?.copyWith(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _sectionHeader(
+                context,
+                app.categoryField,
+                trailing: draft.categoryId == null
+                    ? (selectedGoal != null
+                          ? app.riverError(
+                              const RiverInputError(
+                                RiverErrorCode.missingCategory,
+                              ),
+                            )
+                          : app.requiredField)
+                    : null,
+                emphasizeTrailing:
+                    draft.categoryId == null && selectedGoal != null,
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final large = MediaQuery.textScalerOf(context).scale(15) > 22;
+                  final minWidth = large ? 130 : 70;
+                  final count = ((constraints.maxWidth + 8) / (minWidth + 8))
+                      .floor()
+                      .clamp(1, 5);
+                  final width = (constraints.maxWidth - 8 * (count - 1)) / count;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final category in store.categories)
+                        SizedBox(
+                          width: width,
+                          child: Semantics(
+                            selected: draft.categoryId == category.id,
+                            child: prism.PressSurface(
+                              fill: draft.categoryId == category.id
+                                  ? colors.primaryContainer
+                                  : _sheetChipFill(context),
+                              shape: prism.AppShape.md,
+                              look: prism.PressLook.tint,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 8,
+                              ),
+                              onPressed: _busy
+                                  ? null
+                                  : () {
+                                      HapticFeedback.selectionClick();
+                                      setState(() {
+                                        draft.categoryId = category.id;
+                                        draft.subcategoryId = null;
+                                      });
+                                    },
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 46),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        draft.categoryId == category.id
+                                            ? Icons.check_rounded
+                                            : categoryIcon(category.symbol),
                                         color: draft.categoryId == category.id
                                             ? colors.onPrimaryContainer
-                                            : colors.onSurface,
+                                            : category.color.tint(context),
+                                        size: 22,
                                       ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      app.category(category),
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            fontWeight:
+                                                draft.categoryId == category.id
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                            color:
+                                                draft.categoryId == category.id
+                                                ? colors.onPrimaryContainer
+                                                : colors.onSurface,
+                                          ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
-              );
-            },
+                    ],
+                  );
+                },
+              ),
+              if (reduce)
+                subcategorySection
+              else
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: subcategorySection,
+                ),
+            ],
           ),
         ),
-        if (draft.categoryId != null)
+        if (goals.isNotEmpty)
           RiverCard(
             padding: const EdgeInsets.all(16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 16,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _chips(
-                  context,
-                  label: app.subcategoryPicker,
-                  empty: app.noSubcategoryOption,
-                  value: draft.subcategoryId,
-                  values: [
-                    for (final s in store.subcategories.where(
-                      (s) => s.categoryId == draft.categoryId,
-                    ))
-                      (s.id, app.subcategory(s)),
+                _sectionHeader(context, app.goal, trailing: app.optionalField),
+                const SizedBox(height: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    for (final g in goals)
+                      _goalOptionRow(
+                        context,
+                        goal: g,
+                        selected: selectedGoal == g.id,
+                        onPressed: _busy
+                            ? null
+                            : () => setState(
+                                () => draft.goalId =
+                                    selectedGoal == g.id ? null : g.id,
+                              ),
+                      ),
                   ],
-                  onChange: _busy
-                      ? null
-                      : (id) => setState(() => draft.subcategoryId = id),
                 ),
-                if (goals.isNotEmpty)
-                  _chips(
-                    context,
-                    label: app.goal,
-                    empty: app.noGoalOption,
-                    value: draft.goalId,
-                    values: [for (final g in goals) (g.id, g.title)],
-                    onChange: _busy
-                        ? null
-                        : (id) => setState(() => draft.goalId = id),
-                  ),
               ],
             ),
           ),
@@ -356,11 +431,13 @@ class _EntryFormState extends State<EntryForm> {
       required String label,
       required String hint,
       String? value,
+      Color? valueAccent,
       required List<RiverFormChoice> choices,
     }) => RiverFormPicker(
       label: label,
       hint: hint,
       value: value,
+      valueAccent: valueAccent,
       choices: choices,
       enabled: !_busy,
     );
@@ -433,6 +510,7 @@ class _EntryFormState extends State<EntryForm> {
                 label: app.goal,
                 hint: app.optionalField,
                 value: goal?.title,
+                valueAccent: goal?.tint(context),
                 choices: [
                   RiverFormChoice(
                     app.noGoalOption,
@@ -452,6 +530,7 @@ class _EntryFormState extends State<EntryForm> {
                         _goalId = item.id;
                         _saveError = null;
                       }),
+                      accent: item.tint(context),
                     ),
                 ],
               ),
@@ -472,37 +551,152 @@ class _EntryFormState extends State<EntryForm> {
   }
 }
 
-Widget _chips(
-  BuildContext context, {
-  required String label,
-  required String empty,
-  required String? value,
-  required List<(String, String)> values,
-  required ValueChanged<String?>? onChange,
+Color _sheetChipFill(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  return colors.brightness == Brightness.dark
+      ? colors.surface
+      : colors.surfaceContainerHighest;
+}
+
+Widget _sectionHeader(
+  BuildContext context,
+  String label, {
+  String? trailing,
+  bool emphasizeTrailing = false,
 }) {
-  final selection = values.any((item) => item.$1 == value) ? value : null;
-  Widget chip(String title, String? id) => prism.Chip(
-    label: title,
-    selected: selection == id,
-    onPressed: onChange == null ? null : () => onChange(id),
-  );
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  final colors = Theme.of(context).colorScheme;
+  return Row(
     children: [
-      Text(
-        label,
-        style: riverMuted(context)?.copyWith(fontWeight: FontWeight.w600),
+      Expanded(
+        child: Text(
+          label,
+          style: riverMuted(context)?.copyWith(fontWeight: FontWeight.w600),
+        ),
       ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      if (trailing != null)
+        Text(
+          trailing,
+          style: riverMuted(context)?.copyWith(
+            color: emphasizeTrailing ? colors.primary : colors.onSurfaceVariant,
+            fontWeight: emphasizeTrailing ? FontWeight.w600 : null,
+          ),
+        ),
+    ],
+  );
+}
+
+Widget _goalOptionRow(
+  BuildContext context, {
+  required Goal goal,
+  required bool selected,
+  required VoidCallback? onPressed,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final foreground = selected ? colors.onPrimaryContainer : colors.onSurface;
+  return Semantics(
+    selected: selected,
+    child: prism.PressSurface(
+      fill: selected ? colors.primaryContainer : _sheetChipFill(context),
+      shape: prism.AppShape.md,
+      look: prism.PressLook.tint,
+      minimum: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      onPressed: onPressed == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onPressed();
+            },
+      child: Row(
+        spacing: 12,
         children: [
-          chip(empty, null),
-          for (final (id, title) in values) chip(title, id),
+          riverColorDot(goal.tint(context), size: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                Text(
+                  goal.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: foreground,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+                if (goal.subtitle.isNotEmpty)
+                  Text(
+                    goal.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: riverMuted(context),
+                  ),
+              ],
+            ),
+          ),
+          if (selected)
+            ExcludeSemantics(
+              child: Icon(Icons.check_rounded, size: 20, color: foreground),
+            ),
         ],
       ),
-    ],
+    ),
+  );
+}
+
+Widget _choiceChip(
+  BuildContext context, {
+  required String label,
+  required bool selected,
+  Color? accent,
+  required VoidCallback? onPressed,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final foreground = selected ? colors.onPrimaryContainer : colors.onSurface;
+  return Semantics(
+    selected: selected,
+    child: prism.PressSurface(
+      fill: selected ? colors.primaryContainer : _sheetChipFill(context),
+      shape: prism.AppShape.full,
+      look: prism.PressLook.tint,
+      minimum: const BoxConstraints(minHeight: 40),
+      tapTarget: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      onPressed: onPressed == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onPressed();
+            },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          if (accent != null)
+            riverColorDot(accent)
+          else if (selected)
+            ExcludeSemantics(
+              child: Icon(Icons.check_rounded, size: 16, color: foreground),
+            ),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: prism.AppTextStyle.subheadline
+                  .of(context, emphasized: selected)
+                  .copyWith(color: foreground),
+            ),
+          ),
+          if (selected && accent != null)
+            ExcludeSemantics(
+              child: Icon(Icons.check_rounded, size: 16, color: foreground),
+            ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -694,6 +888,7 @@ class RiverFormRow extends StatelessWidget {
     super.key,
     required this.label,
     this.value,
+    this.valueAccent,
     this.hint,
     this.onPressed,
     this.hasFollowingContent = false,
@@ -701,6 +896,7 @@ class RiverFormRow extends StatelessWidget {
 
   final String label;
   final String? value, hint;
+  final Color? valueAccent;
   final VoidCallback? onPressed;
   final bool hasFollowingContent;
 
@@ -726,8 +922,10 @@ class RiverFormRow extends StatelessWidget {
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 8,
+          spacing: 6,
           children: [
+            if (value != null && valueAccent != null)
+              riverColorDot(valueAccent!),
             if (text != null)
               Flexible(
                 child: Text(
@@ -756,10 +954,11 @@ class RiverFormRow extends StatelessWidget {
 
 /// One choice of a [RiverFormPicker].
 class RiverFormChoice {
-  const RiverFormChoice(this.label, this.selected, this.onPick);
+  const RiverFormChoice(this.label, this.selected, this.onPick, {this.accent});
   final String label;
   final bool selected;
   final VoidCallback onPick;
+  final Color? accent;
 }
 
 /// A row that unfolds its choices in place, keeping the label visible.
@@ -768,6 +967,7 @@ class RiverFormPicker extends StatefulWidget {
     super.key,
     required this.label,
     this.value,
+    this.valueAccent,
     this.hint,
     required this.choices,
     this.enabled = true,
@@ -775,6 +975,7 @@ class RiverFormPicker extends StatefulWidget {
 
   final String label;
   final String? value, hint;
+  final Color? valueAccent;
   final List<RiverFormChoice> choices;
   final bool enabled;
 
@@ -796,9 +997,11 @@ class _RiverFormPickerState extends State<RiverFormPicker> {
               runSpacing: 8,
               children: [
                 for (final choice in widget.choices)
-                  prism.Chip(
+                  _choiceChip(
+                    context,
                     label: choice.label,
                     selected: choice.selected,
+                    accent: choice.accent,
                     onPressed: () {
                       choice.onPick();
                       setState(() => _open = false);
@@ -816,6 +1019,7 @@ class _RiverFormPickerState extends State<RiverFormPicker> {
           RiverFormRow(
             label: widget.label,
             value: widget.value,
+            valueAccent: widget.valueAccent,
             hint: widget.hint,
             hasFollowingContent: _open,
             onPressed: widget.enabled

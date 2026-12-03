@@ -516,4 +516,108 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'active goals are selectable immediately when starting or adding a record',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 812);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final folder = Directory.systemTemp.createTempSync('time-river-goals-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final store = (await tester.runAsync(() async {
+        final store = await RiverStore.open(File('${folder.path}/data.json'));
+        await store.saveGoal(
+          title: '发布版本',
+          subtitle: '',
+          color: RiverColor.mint,
+          dailyTargetMinutes: 60,
+        );
+        return store;
+      }))!;
+      addTearDown(store.dispose);
+      final goalId = store.goals.single.id;
+      await tester.pumpWidget(TimeRiverApp(store: store));
+      await tester.pump();
+
+      await tester.tap(find.text('开始记录'));
+      await tester.pumpAndSettle();
+      expect(find.text('关联目标'), findsOneWidget);
+      expect(find.text('发布版本'), findsOneWidget);
+      expect(find.text('细分活动'), findsNothing);
+
+      // Selecting only a goal hints to pick a category and marks the draft dirty.
+      await tester.tap(find.text('发布版本'));
+      await tester.pump();
+      expect(find.text('请选择大类'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('有未保存的更改'), findsOneWidget);
+      await tester.tap(find.text('放弃更改'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('开始记录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('发布版本'));
+      await tester.pump();
+      // Tapping the selected goal again clears it back to no goal.
+      await tester.tap(find.text('发布版本'));
+      await tester.pump();
+      expect(find.text('请选择大类'), findsNothing);
+      await tester.tap(find.text('发布版本'));
+      await tester.pump();
+      await tester.tap(find.text('工作').first);
+      await tester.pumpAndSettle();
+      expect(find.text('细分活动'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('开始计时'));
+        for (var i = 0; i < 100 && store.active == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(store.active?.goalId, goalId);
+      final runningCard = find.ancestor(
+        of: find.text('结束并保存'),
+        matching: find.byType(RiverCard),
+      );
+      expect(
+        find.descendant(of: runningCard, matching: find.text('发布版本')),
+        findsOneWidget,
+      );
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('结束并保存'));
+        for (var i = 0; i < 100 && store.active != null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      await tester.tap(find.text('补记'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('大类'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('学习').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('关联目标'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('发布版本').last);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('保存'));
+        for (var i = 0; i < 100 && store.entries.length < 2; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(store.entries.first.goalId, goalId);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
