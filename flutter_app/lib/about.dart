@@ -13,7 +13,7 @@ import 'river_ui.dart';
 ///
 /// Kept in sync with `pubspec.yaml` (checked by unit tests) and overridable at
 /// release build time via `--dart-define=APP_VERSION=...`.
-const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.2');
+const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.3');
 
 const appRepositoryDisplay = 'github.com/onenameneo/TimeRiver';
 const appRepositoryUrl = 'https://$appRepositoryDisplay';
