@@ -682,4 +682,219 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'edits a running timer without stopping, syncs live surface, and switches goals seamlessly',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final folder = Directory.systemTemp.createTempSync(
+        'time-river-switch-flow-',
+      );
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final store = (await tester.runAsync(() async {
+        final store = await RiverStore.open(File('${folder.path}/data.json'));
+        await store.saveGoal(
+          title: '目标 A',
+          subtitle: '',
+          color: RiverColor.mint,
+          dailyTargetMinutes: 60,
+        );
+        await store.saveGoal(
+          title: '目标 B',
+          subtitle: '',
+          color: RiverColor.blue,
+          dailyTargetMinutes: 60,
+        );
+        return store;
+      }))!;
+      addTearDown(store.dispose);
+      final goalA = store.goals.firstWhere((g) => g.title == '目标 A');
+      final goalB = store.goals.firstWhere((g) => g.title == '目标 B');
+      final work = store.categories.first;
+      final meeting = store.subcategories.firstWhere(
+        (s) => s.categoryId == work.id && s.title == '会议',
+      );
+
+      const channel = MethodChannel('timeriver/timer');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final syncedPayloads = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'sync' && call.arguments is Map) {
+          syncedPayloads.add(Map<Object?, Object?>.from(call.arguments as Map));
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.runAsync(
+        () => store.start(work.id, subcategoryId: meeting.id, goalId: goalA.id),
+      );
+      final firstId = store.active!.id;
+
+      await tester.pumpWidget(TimeRiverApp(store: store));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Home timer card and live activity payload include subcategory.
+      expect(find.text('计时中 · 工作 · 会议'), findsOneWidget);
+      expect(syncedPayloads.last['title'], '工作 · 会议');
+      expect(syncedPayloads.last['goal'], '目标 A');
+
+      // Tapping the running readout opens running-edit mode (no End field, does not stop).
+      await tester.tap(find.text('计时中 · 工作 · 会议'));
+      await tester.pumpAndSettle();
+      expect(find.text('编辑进行中'), findsOneWidget);
+      expect(find.text('结束'), findsNothing);
+      await tester.tap(find.text('子类'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('深度工作').last);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('保存'));
+        for (
+          var i = 0;
+          i < 100 && store.active?.subcategoryId == meeting.id;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(store.active?.id, firstId);
+      expect(store.active?.endedAt, isNull);
+      expect(find.text('计时中 · 工作 · 深度工作'), findsOneWidget);
+      expect(syncedPayloads.last['title'], '工作 · 深度工作');
+
+      // Quick-switch the goal inline from the running card pill without opening the full edit form.
+      final runningCard = find.ancestor(
+        of: find.text('结束并保存'),
+        matching: find.byType(RiverCard),
+      );
+      await tester.tap(
+        find.descendant(of: runningCard, matching: find.text('目标 A')),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('目标 B').last);
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 100 && store.active?.goalId != goalB.id; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(store.active?.id, firstId);
+      expect(store.active?.goalId, goalB.id);
+
+      // On another tab, tapping the strip body returns to Time flow without stopping.
+      final dock = find.byType(prism.NavigationDock);
+      await tester.tap(find.descendant(of: dock, matching: find.text('复盘')));
+      await tester.pumpAndSettle();
+      expect(store.active?.id, firstId);
+      await tester.tap(find.text('工作 · 深度工作'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<prism.NavigationDock>(dock).selectedIndex, 0);
+      expect(store.active?.id, firstId);
+
+      // Tap Switch on home card and switch seamlessly back to Goal A.
+      await tester.tap(find.text('切换'));
+      await tester.pumpAndSettle();
+      expect(find.text('切换活动'), findsOneWidget);
+      await tester.tap(find.text('目标 A').last);
+      await tester.pump();
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('结束当前并开始'));
+        for (var i = 0; i < 100 && store.active?.id == firstId; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 520));
+
+      final finished = store.entries.firstWhere((e) => e.id == firstId);
+      final next = store.active!;
+      expect(finished.endedAt, isNotNull);
+      expect(next.startedAt, finished.endedAt);
+      expect(next.goalId, goalA.id);
+      expect(next.categoryId, work.id);
+      expect(syncedPayloads.last['goal'], '目标 A');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'timer start form creates a goal inline and prefills last category for a linked goal',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final folder = Directory.systemTemp.createTempSync(
+        'time-river-inline-goal-',
+      );
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final store = (await tester.runAsync(() async {
+        final store = await RiverStore.open(File('${folder.path}/data.json'));
+        final goalId = await store.saveGoal(
+          title: '写周报',
+          subtitle: '',
+          color: RiverColor.blue,
+          dailyTargetMinutes: 60,
+        );
+        final work = store.categories.first;
+        final deep = store.subcategories.firstWhere(
+          (s) => s.categoryId == work.id && s.title == '深度工作',
+        );
+        await store.saveEntry(
+          categoryId: work.id,
+          subcategoryId: deep.id,
+          goalId: goalId,
+          start: DateTime(2026, 11, 20, 9, 0),
+          end: DateTime(2026, 11, 20, 10, 0),
+        );
+        return store;
+      }))!;
+      addTearDown(store.dispose);
+
+      await tester.pumpWidget(TimeRiverApp(store: store));
+      await tester.pump();
+
+      // Selecting a goal with history automatically prefills its last category and subcategory.
+      await tester.tap(find.text('开始记录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('写周报'));
+      await tester.pumpAndSettle();
+      expect(find.text('细分活动'), findsOneWidget);
+      expect(find.text('请选择大类'), findsNothing);
+
+      // Creating a goal inline selects the new goal without losing the form.
+      await tester.tap(find.text('新建目标'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '上线新版本');
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('保存'));
+        for (var i = 0; i < 100 && store.goals.length < 2; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('上线新版本'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('开始计时'));
+        for (var i = 0; i < 100 && store.active == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+      expect(store.active?.goalId, store.goals.firstWhere((g) => g.title == '上线新版本').id);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

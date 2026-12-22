@@ -6,12 +6,15 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:prism_ui/card_surface.dart' as prism show PressLook;
 import 'package:prism_ui/color.dart' as prism show ColorStyle;
 import 'package:prism_ui/common_button.dart' as prism;
 import 'package:prism_ui/fade_through.dart' as prism show FadeThroughTransition;
 import 'package:prism_ui/icons/icons.dart' as glyph;
 import 'package:prism_ui/liquid_glass.dart' as prism;
 import 'package:prism_ui/navigation_dock.dart' as prism;
+import 'package:prism_ui/popup.dart' as prism;
+import 'package:prism_ui/press_surface.dart' as prism;
 import 'package:prism_ui/shape.dart' as prism;
 import 'package:prism_ui/sidebar.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
@@ -19,6 +22,7 @@ import 'package:prism_ui/view_scope.dart' as prism;
 
 import 'about.dart';
 import 'app_localizations.dart';
+import 'goals.dart';
 import 'insights.dart';
 import 'record_forms.dart';
 import 'river_model.dart';
@@ -33,6 +37,18 @@ void main() {
 
 const _stripHeight = 52.0;
 const _stripGap = 8.0;
+
+String _activityLabel(
+  AppLocalizations l10n,
+  RiverStore store,
+  TimeEntry entry,
+) {
+  final category = l10n.category(store.categoryFor(entry));
+  final subcategory = store.subcategoryFor(entry);
+  return subcategory == null
+      ? category
+      : '$category · ${l10n.subcategory(subcategory)}';
+}
 
 class TimeRiverApp extends StatefulWidget {
   const TimeRiverApp({super.key, this.store});
@@ -209,14 +225,20 @@ class _RiverHomeState extends State<_RiverHome>
   AppLocalizations? _l10n;
   Future<void>? _timerSync;
   bool _syncAgain = false;
-  (String, String?)? _synced;
+  (String, String, String?, int, String?)? _synced;
   bool _didSync = false;
 
   RiverStore get _store => widget.store;
-  (String, String?)? get _timerKey {
+  (String, String, String?, int, String?)? get _timerKey {
     final entry = _store.active;
     if (entry == null) return null;
-    return (entry.id, _store.goalFor(entry)?.title);
+    return (
+      entry.id,
+      entry.categoryId,
+      entry.subcategoryId,
+      entry.startedAt.millisecondsSinceEpoch,
+      _store.goalFor(entry)?.title,
+    );
   }
 
   @override
@@ -288,23 +310,22 @@ class _RiverHomeState extends State<_RiverHome>
         final key = _timerKey;
         final entry = _store.active;
         final category = entry == null ? null : _store.categoryFor(entry);
+        final title = entry == null ? null : _activityLabel(l10n, _store, entry);
         await _timerChannel.invokeMethod<void>(
           'sync',
           entry == null
               ? null
               : {
                   'id': entry.id,
-                  'title': l10n.category(category!),
-                  'symbol': category.symbol,
+                  'title': title!,
+                  'symbol': category!.symbol,
                   'color': category.color.name,
                   'startedAt': entry.startedAt.millisecondsSinceEpoch,
-                  'goal': key?.$2,
+                  'goal': key?.$5,
                   'running': l10n.timerRunning,
                   'stop': l10n.stop,
                   'stopAccessibility': l10n.stopTimerAccessibility,
-                  'runningAccessibility': l10n.timerRunningAccessibility(
-                    l10n.category(category),
-                  ),
+                  'runningAccessibility': l10n.timerRunningAccessibility(title),
                   'started': l10n.runningStartedAt(entry.startedAt),
                 },
         );
@@ -344,6 +365,16 @@ class _RiverHomeState extends State<_RiverHome>
   void _edit(TimeEntry entry) =>
       _form(EntryForm(store: _store, date: entry.startedAt, entry: entry));
 
+  Future<void> _switchTimer() async {
+    final entry = _store.active;
+    if (entry == null || _stopping) return;
+    await _form(
+      TimerStartForm(store: _store, draft: _draft, switching: entry),
+      height: 640,
+      detents: const [0.84],
+    );
+  }
+
   Future<void> _record() async {
     final entry = _store.active;
     if (entry == null) {
@@ -356,6 +387,7 @@ class _RiverHomeState extends State<_RiverHome>
       return;
     }
     if (_stopping) return;
+    HapticFeedback.mediumImpact();
     setState(() => _stopping = true);
     try {
       // Apply a pending system stop first so its earlier timestamp is retained.
@@ -377,56 +409,87 @@ class _RiverHomeState extends State<_RiverHome>
   Widget _timerStrip(BuildContext context, TimeEntry active) {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    return RiverGlassButton(
-      glassStyle: prism.LiquidGlassStyle.regular(
-        prism.Theme.of(context).colorScheme,
-      ),
-      fill: colors.surface,
-      radius: 22,
-      minimum: const BoxConstraints(minHeight: _stripHeight),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      onPressed: _stopping ? null : _record,
+    final category = _store.categoryFor(active);
+    final accent = category.color.tint(context);
+    final useGlass = prism.LiquidGlassScope.of(context);
+    final bar = Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
       child: Row(
         spacing: 8,
         children: [
-          Icon(CupertinoIcons.stop_circle, size: 20, color: colors.primary),
           Expanded(
-            child: Text(
-              l10n.category(_store.categoryFor(active)),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+            child: Semantics(
+              button: true,
+              label: l10n.returnToTimer,
+              child: prism.PressSurface(
+                fill: Colors.transparent,
+                shape: prism.AppShape.full,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                minimum: const BoxConstraints(minHeight: 40),
+                onPressed: () => _select(0),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    _livePulseDot(accent),
+                    Expanded(
+                      child: Text(
+                        _activityLabel(l10n, _store, active),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                    RiverElapsed(
+                      seconds: (now) =>
+                          now.difference(active.startedAt).inSeconds.toDouble(),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          RiverElapsed(
-            seconds: (now) =>
-                now.difference(active.startedAt).inSeconds.toDouble(),
-          ),
-          Text(
-            _stopping ? l10n.saving : l10n.stop,
-            semanticsLabel: _stopping ? l10n.saving : l10n.stopAndSave,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: colors.primary,
+          Semantics(
+            button: true,
+            label: _stopping ? l10n.saving : l10n.stopAndSave,
+            child: prism.PressSurface(
+              fill: colors.primaryContainer,
+              foreground: colors.onPrimaryContainer,
+              shape: prism.AppShape.full,
+              minimum: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              onPressed: _stopping ? null : _record,
+              child: Text(
+                _stopping ? l10n.saving : l10n.stop,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onPrimaryContainer,
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _recordPanelButton(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return riverButton(
-      context,
-      label: _stopping
-          ? l10n.saving
-          : (_store.active == null ? l10n.startRecording : l10n.stopAndSave),
-      icon: _store.active == null
-          ? CupertinoIcons.play_fill
-          : CupertinoIcons.stop_fill,
-      glass: true,
-      onPressed: _stopping ? null : _record,
+    if (useGlass) {
+      return prism.LiquidGlass(
+        style: prism.LiquidGlassStyle.regular(
+          prism.Theme.of(context).colorScheme,
+        ),
+        borderRadius: prism.AppRadius.all(26),
+        child: Material(type: MaterialType.transparency, child: bar),
+      );
+    }
+    return Material(
+      color: colors.surface,
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: .16),
+      shape: prism.AppShape.all(26),
+      clipBehavior: Clip.antiAlias,
+      child: bar,
     );
   }
 
@@ -457,9 +520,11 @@ class _RiverHomeState extends State<_RiverHome>
             active: _foreground && !_covered && _tab == 0,
             wide: wide,
             bottom: timelineBottom,
+            stopping: _stopping,
             onManual: (date) => _form(EntryForm(store: _store, date: date)),
             onEdit: _edit,
-            recordButton: _recordPanelButton(context),
+            onRecord: _record,
+            onSwitch: _switchTimer,
           ),
           InsightsPage(store: _store, onEditEntry: _edit, bottom: otherBottom),
           SettingsPage(store: _store, bottom: otherBottom),
@@ -527,29 +592,56 @@ class _RiverHomeState extends State<_RiverHome>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (showStrip)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    16,
-                                    _stripGap,
-                                  ),
-                                  child: Center(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 320,
-                                      ),
-                                      child: TickerMode(
-                                        enabled: _foreground,
-                                        child: MediaQuery.withClampedTextScaling(
-                                          maxScaleFactor: 1.4,
-                                          child: _timerStrip(context, active),
-                                        ),
+                              AnimatedSwitcher(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 280),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, animation) =>
+                                    FadeTransition(
+                                      opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween(
+                                          begin: const Offset(0, 0.35),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
                                       ),
                                     ),
-                                  ),
-                                ),
+                                child: showStrip
+                                    ? Padding(
+                                        key: ValueKey('strip-${active.id}'),
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          0,
+                                          16,
+                                          _stripGap,
+                                        ),
+                                        child: Center(
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 360,
+                                            ),
+                                            child: TickerMode(
+                                              enabled: _foreground,
+                                              child:
+                                                  MediaQuery.withClampedTextScaling(
+                                                    maxScaleFactor: 1.4,
+                                                    child: _timerStrip(
+                                                      context,
+                                                      active,
+                                                    ),
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(
+                                        key: ValueKey('strip-empty'),
+                                      ),
+                              ),
                               prism.NavigationDock(
                                 destinations: dockItems,
                                 selectedIndex: _tab,
@@ -612,17 +704,21 @@ class _Timeline extends StatefulWidget {
     required this.active,
     required this.wide,
     required this.bottom,
+    required this.stopping,
     required this.onManual,
     required this.onEdit,
-    required this.recordButton,
+    required this.onRecord,
+    required this.onSwitch,
   });
   final RiverStore store;
   final bool active;
   final bool wide;
   final double bottom;
+  final bool stopping;
   final ValueChanged<DateTime> onManual;
   final ValueChanged<TimeEntry> onEdit;
-  final Widget recordButton;
+  final VoidCallback onRecord;
+  final VoidCallback onSwitch;
 
   @override
   State<_Timeline> createState() => _TimelineState();
@@ -705,7 +801,6 @@ class _TimelineState extends State<_Timeline> {
     final reduced = MediaQuery.disableAnimationsOf(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
     final colors = Theme.of(context).colorScheme;
-    final recordButton = widget.recordButton;
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = widget.wide;
@@ -758,77 +853,16 @@ class _TimelineState extends State<_Timeline> {
             },
           ),
         );
-        final activeGoal = active == null ? null : store.goalFor(active);
-        final readoutStyle = riverReadout(context, active == null ? 24 : 40);
-        final readout = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: [
-            Text(
-              active == null
-                  ? l10n.recordedToday
-                  : l10n.runningTitle(l10n.category(store.categoryFor(active))),
-              style: riverMuted(context)?.copyWith(
-                color: active == null
-                    ? colors.onSurfaceVariant
-                    : colors.primary,
-              ),
-            ),
-            if (active == null)
-              Text(l10n.duration(todayTotal), style: readoutStyle)
-            else
-              RiverElapsed(
-                key: ValueKey(active.id),
-                seconds: (now) =>
-                    now.difference(active.startedAt).inSeconds.toDouble(),
-                style: readoutStyle,
-              ),
-            if (activeGoal != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  riverColorDot(activeGoal.tint(context)),
-                  Flexible(
-                    child: Text(
-                      activeGoal.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: riverMuted(context),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        );
-        final timerCard = RiverCard(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // Keep enough room for the longer stop label and an hours readout.
-              if (constraints.maxWidth < (l10n.zh ? 308 : 340) || largeText) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 12,
-                  children: [
-                    readout,
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: recordButton,
-                    ),
-                  ],
-                );
-              }
-              return Row(
-                spacing: 12,
-                children: [
-                  Expanded(child: readout),
-                  recordButton,
-                ],
-              );
-            },
-          ),
+        final timerCard = _TimerCard(
+          store: store,
+          active: active,
+          todayTotal: todayTotal,
+          stopping: widget.stopping,
+          reduced: reduced,
+          largeText: largeText,
+          onRecord: widget.onRecord,
+          onSwitch: widget.onSwitch,
+          onEdit: widget.onEdit,
         );
         final history = RiverCard(
           padding: const EdgeInsets.all(16),
@@ -977,6 +1011,513 @@ class _TimelineState extends State<_Timeline> {
           ),
         );
       },
+    );
+  }
+}
+
+Widget _livePulseDot(Color color) => ExcludeSemantics(
+  child: SizedBox.square(
+    dimension: 12,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .22),
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: SizedBox.square(
+          dimension: 6,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+enum _TimerTransitionKind { start, stop, switchActivity }
+
+class _TimerCard extends StatefulWidget {
+  const _TimerCard({
+    required this.store,
+    required this.active,
+    required this.todayTotal,
+    required this.stopping,
+    required this.reduced,
+    required this.largeText,
+    required this.onRecord,
+    required this.onSwitch,
+    required this.onEdit,
+  });
+
+  final RiverStore store;
+  final TimeEntry? active;
+  final double todayTotal;
+  final bool stopping;
+  final bool reduced;
+  final bool largeText;
+  final VoidCallback onRecord;
+  final VoidCallback onSwitch;
+  final ValueChanged<TimeEntry> onEdit;
+
+  @override
+  State<_TimerCard> createState() => _TimerCardState();
+}
+
+class _TimerCardState extends State<_TimerCard> {
+  _TimerTransitionKind _transition = _TimerTransitionKind.start;
+
+  @override
+  void didUpdateWidget(_TimerCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldId = oldWidget.active?.id;
+    final newId = widget.active?.id;
+    if (oldId == newId) return;
+    if (oldId == null && newId != null) {
+      _transition = _TimerTransitionKind.start;
+    } else if (oldId != null && newId == null) {
+      _transition = _TimerTransitionKind.stop;
+    } else {
+      _transition = _TimerTransitionKind.switchActivity;
+    }
+  }
+
+  Future<void> _setGoal(TimeEntry active, String? goalId) async {
+    if (active.goalId == goalId) return;
+    HapticFeedback.selectionClick();
+    try {
+      await widget.store.updateActive(
+        id: active.id,
+        categoryId: active.categoryId,
+        subcategoryId: active.subcategoryId,
+        goalId: goalId,
+        start: active.startedAt,
+      );
+    } catch (error) {
+      if (mounted) showSaveError(context, error);
+    }
+  }
+
+  Future<void> _createAndLinkGoal(TimeEntry active) async {
+    final createdId = await showGoalForm(context, widget.store);
+    if (createdId == null || !mounted) return;
+    final current = widget.store.active;
+    if (current == null || current.id != active.id) return;
+    await _setGoal(current, createdId);
+  }
+
+  Widget _goalChip(
+    BuildContext context,
+    AppLocalizations l10n,
+    TimeEntry active,
+    Goal? activeGoal,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final availableGoals = [
+      ...widget.store.goalsByRecentUsage(),
+      if (activeGoal != null && activeGoal.completedAt != null) activeGoal,
+    ];
+    final goalTint = activeGoal?.tint(context);
+    final fill = goalTint != null
+        ? Color.alphaBlend(
+            goalTint.withValues(alpha: dark ? .18 : .10),
+            colors.surface,
+          )
+        : colors.surfaceContainerHighest.withValues(alpha: dark ? .65 : .72);
+    final border = goalTint?.withValues(alpha: dark ? .38 : .24);
+    Widget pill(VoidCallback open) => prism.PressSurface(
+      fill: fill,
+      shape: border == null
+          ? prism.AppShape.full
+          : prism.AppShape.full.copyWith(
+              side: BorderSide(color: border, width: 1),
+            ),
+      look: prism.PressLook.tint,
+      minimum: const BoxConstraints(minHeight: 36),
+      tapTarget: const Size(48, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      onPressed: widget.stopping ? null : open,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          if (goalTint != null)
+            riverColorDot(goalTint, size: 8)
+          else
+            ExcludeSemantics(
+              child: Icon(
+                Icons.add_rounded,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          Flexible(
+            child: Text(
+              activeGoal?.title ?? l10n.linkGoalAction,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: activeGoal == null
+                    ? FontWeight.w500
+                    : FontWeight.w600,
+                color: activeGoal == null
+                    ? colors.onSurfaceVariant
+                    : colors.onSurface,
+              ),
+            ),
+          ),
+          if (activeGoal != null)
+            ExcludeSemantics(
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+    return prism.PopupAnchor(
+      bare: true,
+      targetBuilder: pill,
+      popupBuilder: (_) => prism.PopupMenu(
+        items: [
+          prism.PopupMenuItem(
+            label: l10n.noGoalOption,
+            checked: active.goalId == null,
+            onPressed: () => unawaited(_setGoal(active, null)),
+          ),
+          for (final goal in availableGoals)
+            prism.PopupMenuItem(
+              label: goal.completedAt == null
+                  ? goal.title
+                  : l10n.completedSuffix(goal.title),
+              checked: active.goalId == goal.id,
+              onPressed: () => unawaited(_setGoal(active, goal.id)),
+            ),
+          prism.PopupMenuItem(
+            label: '+ ${l10n.newGoalShort}',
+            checked: false,
+            onPressed: () => unawaited(_createAndLinkGoal(active)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdle(
+    BuildContext context,
+    AppLocalizations l10n,
+    double maxWidth,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final reduced = widget.reduced;
+    final totalText = l10n.duration(widget.todayTotal);
+    final readout = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Text(
+          l10n.recordedToday,
+          style: riverMuted(context)?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        AnimatedSwitcher(
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, 0.2),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Text(
+            totalText,
+            key: ValueKey(totalText),
+            style: riverReadout(context, 24),
+          ),
+        ),
+      ],
+    );
+    final button = riverButton(
+      context,
+      label: widget.stopping ? l10n.saving : l10n.startRecording,
+      icon: CupertinoIcons.play_fill,
+      glass: true,
+      onPressed: widget.stopping ? null : widget.onRecord,
+    );
+    final narrow = maxWidth < (l10n.zh ? 308 : 340) || widget.largeText;
+    return Padding(
+      key: const ValueKey('idle'),
+      padding: const EdgeInsets.all(16),
+      child: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                readout,
+                Align(alignment: AlignmentDirectional.centerEnd, child: button),
+              ],
+            )
+          : Row(
+              spacing: 12,
+              children: [
+                Expanded(child: readout),
+                button,
+              ],
+            ),
+    );
+  }
+
+  Widget _buildRunning(
+    BuildContext context,
+    AppLocalizations l10n,
+    TimeEntry active,
+    double maxWidth,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final category = widget.store.categoryFor(active);
+    final accent = category.color.tint(context);
+    final activeGoal = widget.store.goalFor(active);
+    final goalChip = _goalChip(context, l10n, active, activeGoal);
+    final clock = RiverElapsed(
+      key: ValueKey('clock-${active.id}'),
+      seconds: (now) => now.difference(active.startedAt).inSeconds.toDouble(),
+      style: riverReadout(context, 40).copyWith(height: 1.08),
+    );
+    final header = prism.PressSurface(
+      fill: Colors.transparent,
+      shape: prism.AppShape.lg,
+      look: prism.PressLook.tint,
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      onPressed: widget.stopping ? null : () => widget.onEdit(active),
+      child: Row(
+        spacing: 12,
+        children: [
+          categoryMark(context, category, running: true),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 3,
+              children: [
+                Row(
+                  spacing: 6,
+                  children: [
+                    _livePulseDot(accent),
+                    Expanded(
+                      child: Text(
+                        l10n.runningTitle(
+                          _activityLabel(l10n, widget.store, active),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  l10n.runningStartedAt(active.startedAt),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: riverMuted(context),
+                ),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: l10n.editRunningTooltip,
+            child: SizedBox.square(
+              dimension: 36,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(
+                    alpha: dark ? .70 : .75,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final switchButton = riverButton(
+      context,
+      label: l10n.switchActivity,
+      icon: CupertinoIcons.arrow_right_arrow_left,
+      glass: true,
+      tonal: true,
+      expand: true,
+      onPressed: widget.stopping ? null : widget.onSwitch,
+    );
+    final stopButton = riverButton(
+      context,
+      label: widget.stopping ? l10n.saving : l10n.stopAndSave,
+      icon: CupertinoIcons.stop_fill,
+      glass: true,
+      expand: true,
+      onPressed: widget.stopping ? null : widget.onRecord,
+    );
+    final stackClock = widget.largeText || maxWidth < 310;
+    return Padding(
+      key: ValueKey('running-${active.id}'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          header,
+          if (stackClock)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [clock, goalChip],
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 12,
+              children: [
+                clock,
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: goalChip,
+                  ),
+                ),
+              ],
+            ),
+          if (widget.largeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [stopButton, switchButton],
+            )
+          else
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(flex: 4, child: switchButton),
+                Expanded(flex: 6, child: stopButton),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final active = widget.active;
+    final accent = active == null
+        ? null
+        : widget.store.categoryFor(active).color.tint(context);
+    final cardFill = accent == null
+        ? colors.surface
+        : Color.alphaBlend(
+            accent.withValues(alpha: dark ? .11 : .055),
+            colors.surface,
+          );
+    final borderSide = accent == null
+        ? BorderSide.none
+        : BorderSide(
+            color: accent.withValues(alpha: dark ? .28 : .18),
+            width: 1,
+          );
+    final currentKey = active == null
+        ? const ValueKey('idle')
+        : ValueKey('running-${active.id}');
+    final reduced = widget.reduced;
+    final animateSize = !reduced && TickerMode.valuesOf(context).enabled;
+    return RiverCard(
+      padding: EdgeInsets.zero,
+      child: AnimatedContainer(
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 440),
+        curve: Curves.easeOutCubic,
+        decoration: ShapeDecoration(
+          color: cardFill,
+          shape: RiverCard.shape.copyWith(side: borderSide),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final innerWidth = constraints.maxWidth - 32;
+            final content = active == null
+                ? _buildIdle(context, l10n, innerWidth)
+                : _buildRunning(context, l10n, active, innerWidth);
+            final switcher = AnimatedSwitcher(
+              duration: reduced
+                  ? Duration.zero
+                  : const Duration(milliseconds: 380),
+              reverseDuration: reduced
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              layoutBuilder: (currentChild, previousChildren) => Stack(
+                alignment: AlignmentDirectional.topStart,
+                children: [...previousChildren, ?currentChild],
+              ),
+              transitionBuilder: (child, animation) {
+                if (reduced) return child;
+                final incoming = child.key == currentKey;
+                final offset = switch (_transition) {
+                  _TimerTransitionKind.start =>
+                    incoming ? const Offset(0, 0.08) : const Offset(0, -0.04),
+                  _TimerTransitionKind.stop =>
+                    incoming ? const Offset(0, -0.06) : const Offset(0, 0.06),
+                  _TimerTransitionKind.switchActivity =>
+                    incoming ? const Offset(0.06, 0) : const Offset(-0.06, 0),
+                };
+                final curved = CurvedAnimation(
+                  parent: animation,
+                  curve: incoming ? riverSpringCurve : Curves.easeInCubic,
+                );
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween(
+                      begin: offset,
+                      end: Offset.zero,
+                    ).animate(curved),
+                    child: ScaleTransition(
+                      scale: Tween(begin: 0.985, end: 1.0).animate(curved),
+                      child: child,
+                    ),
+                  ),
+                );
+              },
+              child: content,
+            );
+            if (!animateSize) return switcher;
+            return AnimatedSize(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: switcher,
+            );
+          },
+        ),
+      ),
     );
   }
 }

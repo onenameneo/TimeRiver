@@ -165,6 +165,32 @@ class AppLocalizations {
 
   // Record forms.
   String get startTimer => zh ? '开始计时' : 'Start timer';
+  String get switchActivity => zh ? '切换' : 'Switch';
+  String get switchToGoal => zh ? '切换到此目标' : 'Switch to goal';
+  String get switchTitle => zh ? '切换活动' : 'Switch activity';
+  String get switchAction => zh ? '结束当前并开始' : 'Switch timer';
+  String switchingFrom(String label) =>
+      zh ? '当前：$label' : 'Current: $label';
+  String get switchTimeLabel => zh ? '切换时刻' : 'Switch time';
+  String get nowLabel => zh ? '现在' : 'Now';
+  String minutesAgo(int minutes) => zh ? '$minutes 分钟前' : '${minutes}m ago';
+  String get pickTime => zh ? '自选时间' : 'Pick time';
+  String switchPreview(String previous, String next) => zh
+      ? '上一段计 $previous，新一段已进行 $next'
+      : 'Previous $previous · next $next so far';
+  String get editRunningTitle => zh ? '编辑进行中' : 'Edit running timer';
+  String get editRunningHint => zh
+      ? '保存后继续计时，不会结束本次记录。'
+      : 'Saving updates this timer without stopping it.';
+  String get editRunningTooltip => zh ? '编辑当前计时' : 'Edit running timer';
+  String get linkGoalAction => zh ? '关联目标' : 'Link goal';
+  String get returnToTimer => zh ? '查看计时' : 'View timer';
+  String runningMeta(DateTime startedAt) => zh
+      ? '${clockTime(startedAt)} 开始 · 正在计时'
+      : 'Started ${clockTime(startedAt)} · Running';
+  String get newGoalShort => zh ? '新建目标' : 'New goal';
+  String get changeDate => zh ? '修改日期' : 'Change date';
+  String get changeTime => zh ? '修改时间' : 'Change time';
   String get subcategoryField => zh ? '子类' : 'Subcategory';
   String get subcategoryPicker => zh ? '细分活动' : 'Subcategory';
   String get noSubcategoryOption => zh ? '不细分' : 'No subcategory';
@@ -275,12 +301,20 @@ class AppLocalizations {
   String riverError(RiverInputError error) => switch (error.code) {
     RiverErrorCode.alreadyRunning =>
       zh ? '已有记录正在计时' : 'A timer is already running',
+    RiverErrorCode.noActiveTimer =>
+      zh ? '当前没有正在计时的记录' : 'No timer is running right now',
     RiverErrorCode.missingCategory => zh ? '请选择大类' : 'Choose a category',
     RiverErrorCode.wrongSubcategory =>
       zh ? '请选择该大类下的子类' : 'Choose a subcategory of this category',
     RiverErrorCode.invalidGoal => zh ? '请选择有效的目标' : 'Choose a valid goal',
     RiverErrorCode.completedGoal =>
       zh ? '请选择未完成的目标' : 'Choose an active goal',
+    RiverErrorCode.sameActivity =>
+      zh ? '请选择不同的分类或目标' : 'Choose a different category or goal',
+    RiverErrorCode.startInFuture =>
+      zh ? '开始时间不能在未来' : 'Start time can’t be in the future',
+    RiverErrorCode.switchBeforeStart =>
+      zh ? '切换时刻必须晚于当前开始时间' : 'Switch time must be after the current start time',
     RiverErrorCode.endNotAfterStart =>
       zh ? '结束时间必须晚于开始时间' : 'End time must be after start time',
     RiverErrorCode.endInFuture =>
@@ -330,6 +364,11 @@ class AppLocalizations {
   String yearDate(DateTime date) => zh
       ? '${date.year}年${shortDate(date)}'
       : '${_monthsFull[date.month - 1]} ${date.day}, ${date.year}';
+
+  String compactDate(DateTime date, {DateTime? reference}) =>
+      date.year == (reference ?? DateTime.now()).year
+      ? shortDate(date)
+      : yearDate(date);
 
   String monthYear(DateTime date) => zh
       ? '${date.year}年${date.month}月'

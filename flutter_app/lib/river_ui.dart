@@ -28,6 +28,15 @@ import 'package:prism_ui/typography.dart' as prism;
 import 'app_localizations.dart';
 import 'river_model.dart';
 
+/// Shared smooth spring curve for state transitions across the app.
+final Curve riverSpringCurve = prism.SpringCurve(
+  SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 480),
+    bounce: 0.08,
+  ),
+  seconds: 0.48,
+);
+
 /// Grouped list and form rows share one row height.
 const riverRowHeight = 48.0;
 
@@ -830,6 +839,7 @@ Widget riverButton(
   required VoidCallback? onPressed,
   bool tonal = false,
   bool glass = false,
+  bool expand = false,
   double minHeight = 48,
 }) {
   final colors = Theme.of(context).colorScheme;
@@ -843,10 +853,14 @@ Widget riverButton(
   final fill = enabled
       ? (tonal ? colors.primaryContainer : colors.primary)
       : colors.surfaceContainerHighest;
-  final padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 10);
-  final minimum = BoxConstraints(minHeight: minHeight);
+  final padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 10);
+  final minimum = BoxConstraints(
+    minWidth: expand ? double.infinity : 0,
+    minHeight: minHeight,
+  );
   final content = Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
     spacing: 8,
     children: [
       if (icon != null) ExcludeSemantics(child: Icon(icon, size: 17)),
@@ -854,6 +868,8 @@ Widget riverButton(
         child: Text(
           label,
           textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: foreground,
             fontSize: 16,

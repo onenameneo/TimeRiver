@@ -16,6 +16,7 @@ import 'package:prism_ui/sheet.dart' as prism;
 import 'package:prism_ui/typography.dart' as prism;
 
 import 'app_localizations.dart';
+import 'goals.dart';
 import 'river_model.dart';
 import 'river_ui.dart';
 import 'unfold_group.dart';
@@ -46,9 +47,17 @@ Future<T?> showRiverForm<T>(
 }
 
 class TimerStartForm extends StatefulWidget {
-  const TimerStartForm({super.key, required this.store, required this.draft});
+  const TimerStartForm({
+    super.key,
+    required this.store,
+    required this.draft,
+    this.switching,
+    this.initialGoalId,
+  });
   final RiverStore store;
   final TimerDraft draft;
+  final TimeEntry? switching;
+  final String? initialGoalId;
 
   @override
   State<TimerStartForm> createState() => _TimerStartFormState();
@@ -56,23 +65,192 @@ class TimerStartForm extends StatefulWidget {
 
 class _TimerStartFormState extends State<TimerStartForm> {
   bool _busy = false;
+  bool _switchTimeOpen = false;
   String? _error;
+  String? _switchCategoryId, _switchSubcategoryId, _switchGoalId;
+  DateTime? _switchAt;
 
-  Future<void> _start() async {
-    final draft = widget.draft;
-    final id = draft.categoryId;
-    if (_busy || id == null) return;
+  bool get _isSwitching => widget.switching != null;
+
+  String? get _categoryId =>
+      _isSwitching ? _switchCategoryId : widget.draft.categoryId;
+  set _categoryId(String? value) {
+    if (_isSwitching) {
+      _switchCategoryId = value;
+    } else {
+      widget.draft.categoryId = value;
+    }
+  }
+
+  String? get _subcategoryId =>
+      _isSwitching ? _switchSubcategoryId : widget.draft.subcategoryId;
+  set _subcategoryId(String? value) {
+    if (_isSwitching) {
+      _switchSubcategoryId = value;
+    } else {
+      widget.draft.subcategoryId = value;
+    }
+  }
+
+  String? get _goalId => _isSwitching ? _switchGoalId : widget.draft.goalId;
+  set _goalId(String? value) {
+    if (_isSwitching) {
+      _switchGoalId = value;
+    } else {
+      widget.draft.goalId = value;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final switching = widget.switching;
+    final initialGoalId = widget.initialGoalId;
+    if (switching != null) {
+      _switchCategoryId = switching.categoryId;
+      _switchSubcategoryId = switching.subcategoryId;
+      final preferredGoal = initialGoalId ?? switching.goalId;
+      final activeGoal = widget.store.goals.any(
+        (g) => g.id == preferredGoal && g.completedAt == null,
+      );
+      _switchGoalId = activeGoal ? preferredGoal : null;
+    } else if (initialGoalId != null &&
+        widget.store.goals.any(
+          (g) => g.id == initialGoalId && g.completedAt == null,
+        )) {
+      widget.draft.goalId = initialGoalId;
+      if (widget.draft.categoryId == null) {
+        final suggested = widget.store.lastCategoryForGoal(initialGoalId);
+        if (suggested != null) {
+          widget.draft.categoryId = suggested.categoryId;
+          widget.draft.subcategoryId = suggested.subcategoryId;
+        }
+      }
+    }
+  }
+
+  bool get _dirty {
+    final switching = widget.switching;
+    if (switching == null) {
+      return _categoryId != null || _goalId != null;
+    }
+    final initialGoal = widget.store.goals.any(
+      (g) => g.id == switching.goalId && g.completedAt == null,
+    )
+        ? switching.goalId
+        : null;
+    return _switchCategoryId != switching.categoryId ||
+        _switchSubcategoryId != switching.subcategoryId ||
+        _switchGoalId != initialGoal ||
+        _switchAt != null;
+  }
+
+  RiverInputError? get _switchValidation => !_isSwitching
+      ? null
+      : widget.store.switchError(
+          categoryId: _switchCategoryId,
+          subcategoryId: _switchSubcategoryId,
+          goalId: _switchGoalId,
+          at: _switchAt,
+        );
+
+  bool get _canSubmit {
+    if (_busy) return false;
+    if (_isSwitching) return _switchValidation == null;
+    return _categoryId != null;
+  }
+
+  Future<void> _createGoal() async {
+    if (_busy) return;
+    final createdId = await showGoalForm(context, widget.store);
+    if (createdId == null || !mounted) return;
+    setState(() {
+      _goalId = createdId;
+      _error = null;
+    });
+  }
+
+  void _toggleGoal(Goal goal, String? selectedGoal) {
+    setState(() {
+      final selecting = selectedGoal != goal.id;
+      _goalId = selecting ? goal.id : null;
+      // When starting fresh, picking a goal first prefills its last used category.
+      if (selecting && !_isSwitching && _categoryId == null) {
+        final suggested = widget.store.lastCategoryForGoal(goal.id);
+        if (suggested != null) {
+          _categoryId = suggested.categoryId;
+          _subcategoryId = suggested.subcategoryId;
+        }
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _pickSwitchTime() async {
+    final switching = widget.switching;
+    if (_busy || switching == null) return;
+    final now = DateTime.now();
+    final initial = _switchAt ?? now;
+    DateTime day = DateTime(initial.year, initial.month, initial.day);
+    if (civilDay(switching.startedAt) != civilDay(now)) {
+      final pickedDay = await showDatePicker(
+        context: context,
+        initialDate: day,
+        firstDate: civilDay(switching.startedAt),
+        lastDate: civilDay(now),
+      );
+      if (pickedDay == null || !mounted) return;
+      day = pickedDay;
+    }
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (pickedTime == null || !mounted) return;
+    var candidate = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      pickedTime.hour,
+      pickedTime.minute,
+    );
+    // When spanning midnight without a date picker step, keep the chosen time in range.
+    if (candidate.isAfter(now)) {
+      final yesterday = candidate.subtract(const Duration(days: 1));
+      if (yesterday.isAfter(switching.startedAt)) {
+        candidate = yesterday;
+      }
+    }
+    setState(() {
+      _switchAt = candidate;
+      _error = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    final id = _categoryId;
+    if (!_canSubmit || id == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.store.start(
-        id,
-        subcategoryId: draft.subcategoryId,
-        goalId: draft.goalId,
-      );
-      draft.clear();
+      if (_isSwitching) {
+        await widget.store.switchActive(
+          id,
+          subcategoryId: _subcategoryId,
+          goalId: _goalId,
+          at: _switchAt,
+        );
+      } else {
+        await widget.store.start(
+          id,
+          subcategoryId: _subcategoryId,
+          goalId: _goalId,
+        );
+        widget.draft.clear();
+      }
+      HapticFeedback.lightImpact();
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
@@ -84,22 +262,45 @@ class _TimerStartFormState extends State<TimerStartForm> {
     }
   }
 
+  String _activitySummary(AppLocalizations app, TimeEntry entry) {
+    final category = app.category(widget.store.categoryFor(entry));
+    final subcategory = widget.store.subcategoryFor(entry);
+    final goal = widget.store.goalFor(entry);
+    final parts = [
+      category,
+      if (subcategory != null) app.subcategory(subcategory),
+      if (goal != null) goal.title,
+    ];
+    return parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppLocalizations.of(context);
     final store = widget.store;
-    final draft = widget.draft;
-    final goals = store.goals.where((g) => g.completedAt == null).toList();
-    final subcategories = draft.categoryId == null
+    final switching = widget.switching;
+    final goals = store.goalsByRecentUsage();
+    final categoryId = _categoryId;
+    final subcategoryId = _subcategoryId;
+    final subcategories = categoryId == null
         ? const <ActivitySubcategory>[]
         : store.subcategories
-              .where((s) => s.categoryId == draft.categoryId)
+              .where((s) => s.categoryId == categoryId)
               .toList();
-    final selectedGoal = goals.any((g) => g.id == draft.goalId)
-        ? draft.goalId
-        : null;
+    final selectedGoal = goals.any((g) => g.id == _goalId) ? _goalId : null;
     final colors = Theme.of(context).colorScheme;
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final switchError = _switchValidation;
+    final now = DateTime.now();
+    final quickOffsets = switching == null
+        ? const <int>[]
+        : [
+            for (final minutes in const [5, 10, 15, 30])
+              if (now
+                  .subtract(Duration(minutes: minutes))
+                  .isAfter(switching.startedAt))
+                minutes,
+          ];
     final subcategorySection = subcategories.isEmpty
         ? const SizedBox(width: double.infinity)
         : Column(
@@ -123,30 +324,56 @@ class _TimerStartFormState extends State<TimerStartForm> {
                     _choiceChip(
                       context,
                       label: app.subcategory(s),
-                      selected: draft.subcategoryId == s.id,
+                      selected: subcategoryId == s.id,
                       onPressed: _busy
                           ? null
-                          : () => setState(
-                              () => draft.subcategoryId =
-                                  draft.subcategoryId == s.id ? null : s.id,
-                            ),
+                          : () => setState(() {
+                              _subcategoryId =
+                                  subcategoryId == s.id ? null : s.id;
+                              _error = null;
+                            }),
                     ),
                 ],
               ),
             ],
           );
+    final actionLabel = _isSwitching ? app.switchAction : app.startTimer;
     return RiverFormBody(
-      title: app.startRecording,
+      title: _isSwitching ? app.switchTitle : app.startRecording,
       busy: _busy,
-      dirty: draft.categoryId != null || draft.goalId != null,
+      dirty: _dirty,
       error: _error,
       onClose: () {
-        draft.clear();
+        if (!_isSwitching) widget.draft.clear();
         Navigator.pop(context);
       },
-      actionLabel: app.startTimer,
-      onAction: draft.categoryId == null || _busy ? null : _start,
+      actionLabel: actionLabel,
+      onAction: _canSubmit ? _submit : null,
       children: [
+        if (switching != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              spacing: 8,
+              children: [
+                riverColorDot(
+                  store.categoryFor(switching).color.tint(context),
+                  size: 10,
+                ),
+                Expanded(
+                  child: Text(
+                    app.switchingFrom(_activitySummary(app, switching)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: riverMuted(context)?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         RiverCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -155,7 +382,7 @@ class _TimerStartFormState extends State<TimerStartForm> {
               _sectionHeader(
                 context,
                 app.categoryField,
-                trailing: draft.categoryId == null
+                trailing: categoryId == null
                     ? (selectedGoal != null
                           ? app.riverError(
                               const RiverInputError(
@@ -164,8 +391,7 @@ class _TimerStartFormState extends State<TimerStartForm> {
                             )
                           : app.requiredField)
                     : null,
-                emphasizeTrailing:
-                    draft.categoryId == null && selectedGoal != null,
+                emphasizeTrailing: categoryId == null && selectedGoal != null,
               ),
               const SizedBox(height: 12),
               LayoutBuilder(
@@ -184,9 +410,9 @@ class _TimerStartFormState extends State<TimerStartForm> {
                         SizedBox(
                           width: width,
                           child: Semantics(
-                            selected: draft.categoryId == category.id,
+                            selected: categoryId == category.id,
                             child: prism.PressSurface(
-                              fill: draft.categoryId == category.id
+                              fill: categoryId == category.id
                                   ? colors.primaryContainer
                                   : _sheetChipFill(context),
                               shape: prism.AppShape.md,
@@ -200,8 +426,11 @@ class _TimerStartFormState extends State<TimerStartForm> {
                                   : () {
                                       HapticFeedback.selectionClick();
                                       setState(() {
-                                        draft.categoryId = category.id;
-                                        draft.subcategoryId = null;
+                                        if (_categoryId != category.id) {
+                                          _categoryId = category.id;
+                                          _subcategoryId = null;
+                                        }
+                                        _error = null;
                                       });
                                     },
                               child: ConstrainedBox(
@@ -211,10 +440,10 @@ class _TimerStartFormState extends State<TimerStartForm> {
                                   children: [
                                     ExcludeSemantics(
                                       child: Icon(
-                                        draft.categoryId == category.id
+                                        categoryId == category.id
                                             ? Icons.check_rounded
                                             : categoryIcon(category.symbol),
-                                        color: draft.categoryId == category.id
+                                        color: categoryId == category.id
                                             ? colors.onPrimaryContainer
                                             : category.color.tint(context),
                                         size: 22,
@@ -229,11 +458,10 @@ class _TimerStartFormState extends State<TimerStartForm> {
                                           .bodyMedium
                                           ?.copyWith(
                                             fontWeight:
-                                                draft.categoryId == category.id
+                                                categoryId == category.id
                                                 ? FontWeight.w600
                                                 : FontWeight.w500,
-                                            color:
-                                                draft.categoryId == category.id
+                                            color: categoryId == category.id
                                                 ? colors.onPrimaryContainer
                                                 : colors.onSurface,
                                           ),
@@ -268,7 +496,16 @@ class _TimerStartFormState extends State<TimerStartForm> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _sectionHeader(context, app.goal, trailing: app.optionalField),
+                _sectionHeader(
+                  context,
+                  app.goal,
+                  trailingWidget: _inlineAction(
+                    context,
+                    label: app.newGoalShort,
+                    icon: Icons.add_rounded,
+                    onPressed: _busy ? null : _createGoal,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -281,16 +518,209 @@ class _TimerStartFormState extends State<TimerStartForm> {
                         selected: selectedGoal == g.id,
                         onPressed: _busy
                             ? null
-                            : () => setState(
-                                () => draft.goalId =
-                                    selectedGoal == g.id ? null : g.id,
-                              ),
+                            : () => _toggleGoal(g, selectedGoal),
                       ),
                   ],
                 ),
               ],
             ),
+          )
+        else
+          RiverCard(
+            child: RiverFormRow(
+              label: app.goal,
+              value: '+ ${app.newGoalShort}',
+              onPressed: _busy ? null : _createGoal,
+            ),
           ),
+        if (switching != null)
+          RiverCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RiverFormRow(
+                  label: app.switchTimeLabel,
+                  value: _switchAt == null
+                      ? app.nowLabel
+                      : (civilDay(_switchAt!) == civilDay(now)
+                            ? app.clockTime(_switchAt!)
+                            : '${app.shortDate(_switchAt!)} ${app.clockTime(_switchAt!)}'),
+                  hasFollowingContent: _switchTimeOpen,
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _switchTimeOpen = !_switchTimeOpen),
+                ),
+                if (reduce)
+                  if (_switchTimeOpen)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 10,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _choiceChip(
+                                context,
+                                label: app.nowLabel,
+                                selected: _switchAt == null,
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _switchAt = null;
+                                        _error = null;
+                                      }),
+                              ),
+                              for (final minutes in quickOffsets)
+                                _choiceChip(
+                                  context,
+                                  label: app.minutesAgo(minutes),
+                                  selected:
+                                      _switchAt != null &&
+                                      (now.difference(_switchAt!).inMinutes -
+                                                  minutes)
+                                              .abs() <=
+                                          1 &&
+                                      now.difference(_switchAt!).inSeconds >=
+                                          minutes * 60 - 30 &&
+                                      now.difference(_switchAt!).inSeconds <=
+                                          minutes * 60 + 30,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() {
+                                          _switchAt = DateTime.now().subtract(
+                                            Duration(minutes: minutes),
+                                          );
+                                          _error = null;
+                                        }),
+                                ),
+                              _choiceChip(
+                                context,
+                                label: app.pickTime,
+                                icon: Icons.schedule_rounded,
+                                selected: false,
+                                onPressed: _busy ? null : _pickSwitchTime,
+                              ),
+                            ],
+                          ),
+                          if (_switchAt != null &&
+                              _switchAt!.isAfter(switching.startedAt) &&
+                              !_switchAt!.isAfter(now))
+                            Text(
+                              app.switchPreview(
+                                app.duration(
+                                  _switchAt!
+                                      .difference(switching.startedAt)
+                                      .inSeconds,
+                                ),
+                                app.duration(
+                                  now.difference(_switchAt!).inSeconds,
+                                ),
+                              ),
+                              style: riverMuted(context),
+                            ),
+                        ],
+                      ),
+                    )
+                  else
+                    const SizedBox(width: double.infinity)
+                else
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _switchTimeOpen
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 10,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    _choiceChip(
+                                      context,
+                                      label: app.nowLabel,
+                                      selected: _switchAt == null,
+                                      onPressed: _busy
+                                          ? null
+                                          : () => setState(() {
+                                              _switchAt = null;
+                                              _error = null;
+                                            }),
+                                    ),
+                                    for (final minutes in quickOffsets)
+                                      _choiceChip(
+                                        context,
+                                        label: app.minutesAgo(minutes),
+                                        selected:
+                                            _switchAt != null &&
+                                            (now
+                                                        .difference(_switchAt!)
+                                                        .inMinutes -
+                                                    minutes)
+                                                .abs() <=
+                                                1 &&
+                                            now
+                                                    .difference(_switchAt!)
+                                                    .inSeconds >=
+                                                minutes * 60 - 30 &&
+                                            now
+                                                    .difference(_switchAt!)
+                                                    .inSeconds <=
+                                                minutes * 60 + 30,
+                                        onPressed: _busy
+                                            ? null
+                                            : () => setState(() {
+                                                _switchAt = DateTime.now()
+                                                    .subtract(
+                                                      Duration(
+                                                        minutes: minutes,
+                                                      ),
+                                                    );
+                                                _error = null;
+                                              }),
+                                      ),
+                                    _choiceChip(
+                                      context,
+                                      label: app.pickTime,
+                                      icon: Icons.schedule_rounded,
+                                      selected: false,
+                                      onPressed: _busy ? null : _pickSwitchTime,
+                                    ),
+                                  ],
+                                ),
+                                if (_switchAt != null &&
+                                    _switchAt!.isAfter(switching.startedAt) &&
+                                    !_switchAt!.isAfter(now))
+                                  Text(
+                                    app.switchPreview(
+                                      app.duration(
+                                        _switchAt!
+                                            .difference(switching.startedAt)
+                                            .inSeconds,
+                                      ),
+                                      app.duration(
+                                        now.difference(_switchAt!).inSeconds,
+                                      ),
+                                    ),
+                                    style: riverMuted(context),
+                                  ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox(width: double.infinity),
+                  ),
+              ],
+            ),
+          ),
+        if (switchError != null &&
+            switchError.code != RiverErrorCode.sameActivity)
+          Text(app.riverError(switchError), style: riverMuted(context)),
       ],
     );
   }
@@ -302,10 +732,12 @@ class EntryForm extends StatefulWidget {
     required this.store,
     required this.date,
     this.entry,
+    this.initialGoalId,
   });
   final RiverStore store;
   final DateTime date;
   final TimeEntry? entry;
+  final String? initialGoalId;
 
   @override
   State<EntryForm> createState() => _EntryFormState();
@@ -317,6 +749,8 @@ class _EntryFormState extends State<EntryForm> {
   late final (String?, String?, String?, DateTime, DateTime) _original;
   bool _busy = false;
 
+  bool get _isRunning => widget.entry != null && widget.entry!.endedAt == null;
+
   (String?, String?, String?, DateTime, DateTime) get _values =>
       (_categoryId, _subcategoryId, _goalId, _start, _end);
 
@@ -324,30 +758,44 @@ class _EntryFormState extends State<EntryForm> {
   void initState() {
     super.initState();
     final entry = widget.entry;
-    final now = DateTime.now();
-    final date = widget.date;
-    _end =
-        entry?.endedAt ??
-        (entry != null || civilDay(now) == civilDay(date)
-            ? now
-            : DateTime(date.year, date.month, date.day, 13));
-    _start = entry?.startedAt ?? _end.subtract(const Duration(hours: 1));
-    _categoryId = entry?.categoryId;
-    _subcategoryId = entry?.subcategoryId;
-    _goalId = entry?.goalId;
+    if (entry != null) {
+      _start = entry.startedAt;
+      _end = entry.endedAt ?? DateTime.now();
+      _categoryId = entry.categoryId;
+      _subcategoryId = entry.subcategoryId;
+      _goalId = entry.goalId;
+    } else {
+      final range = widget.store.suggestedBackfillRange(widget.date);
+      _start = range.start;
+      _end = range.end;
+      _goalId = widget.initialGoalId;
+      if (_goalId != null) {
+        final suggested = widget.store.lastCategoryForGoal(_goalId!);
+        _categoryId = suggested?.categoryId;
+        _subcategoryId = suggested?.subcategoryId;
+      }
+    }
     _original = _values;
   }
 
-  RiverInputError? get _errorObject => widget.store.entryError(
-    id: widget.entry?.id,
-    categoryId: _categoryId,
-    subcategoryId: _subcategoryId,
-    goalId: _goalId,
-    start: _start,
-    end: _end,
-  );
+  RiverInputError? get _errorObject => _isRunning
+      ? widget.store.activeEntryError(
+          id: widget.entry!.id,
+          categoryId: _categoryId,
+          subcategoryId: _subcategoryId,
+          goalId: _goalId,
+          start: _start,
+        )
+      : widget.store.entryError(
+          id: widget.entry?.id,
+          categoryId: _categoryId,
+          subcategoryId: _subcategoryId,
+          goalId: _goalId,
+          start: _start,
+          end: _end,
+        );
 
-  Future<void> _pickTime(bool isStart) async {
+  Future<void> _pickDate(bool isStart) async {
     final initial = isStart ? _start : _end;
     final now = DateTime.now();
     final day = await showDatePicker(
@@ -357,15 +805,34 @@ class _EntryFormState extends State<EntryForm> {
       lastDate: DateTime(math.max(now.year, initial.year) + 1),
     );
     if (day == null || !mounted) return;
+    final picked = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      initial.hour,
+      initial.minute,
+    );
+    setState(() {
+      if (isStart) {
+        _start = picked;
+      } else {
+        _end = picked;
+      }
+      _saveError = null;
+    });
+  }
+
+  Future<void> _pickClockTime(bool isStart) async {
+    final initial = isStart ? _start : _end;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
     );
     if (time == null || !mounted) return;
     final picked = DateTime(
-      day.year,
-      day.month,
-      day.day,
+      initial.year,
+      initial.month,
+      initial.day,
       time.hour,
       time.minute,
     );
@@ -379,6 +846,16 @@ class _EntryFormState extends State<EntryForm> {
     });
   }
 
+  Future<void> _createGoal() async {
+    if (_busy) return;
+    final createdId = await showGoalForm(context, widget.store);
+    if (createdId == null || !mounted) return;
+    setState(() {
+      _goalId = createdId;
+      _saveError = null;
+    });
+  }
+
   Future<void> _save() async {
     if (_busy || _errorObject != null) return;
     setState(() {
@@ -386,14 +863,24 @@ class _EntryFormState extends State<EntryForm> {
       _saveError = null;
     });
     try {
-      await widget.store.saveEntry(
-        id: widget.entry?.id,
-        categoryId: _categoryId!,
-        subcategoryId: _subcategoryId,
-        goalId: _goalId,
-        start: _start,
-        end: _end,
-      );
+      if (_isRunning) {
+        await widget.store.updateActive(
+          id: widget.entry!.id,
+          categoryId: _categoryId!,
+          subcategoryId: _subcategoryId,
+          goalId: _goalId,
+          start: _start,
+        );
+      } else {
+        await widget.store.saveEntry(
+          id: widget.entry?.id,
+          categoryId: _categoryId!,
+          subcategoryId: _subcategoryId,
+          goalId: _goalId,
+          start: _start,
+          end: _end,
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
@@ -409,12 +896,14 @@ class _EntryFormState extends State<EntryForm> {
   Widget build(BuildContext context) {
     final app = AppLocalizations.of(context);
     final store = widget.store;
-    final goals = [...store.goals]
-      ..sort(
-        (a, b) => (a.completedAt == null ? 0 : 1).compareTo(
-          b.completedAt == null ? 0 : 1,
-        ),
-      );
+    final goals = _isRunning
+        ? [
+            ...store.goalsByRecentUsage(),
+            for (final item in store.goals)
+              if (item.completedAt != null && item.id == widget.entry?.goalId)
+                item,
+          ]
+        : store.goalsByRecentUsage(includeCompleted: true);
     final category = store.categories
         .where((item) => item.id == _categoryId)
         .firstOrNull;
@@ -442,7 +931,9 @@ class _EntryFormState extends State<EntryForm> {
       enabled: !_busy,
     );
     return RiverFormBody(
-      title: widget.entry == null ? app.backfillTitle : app.editRecord,
+      title: _isRunning
+          ? app.editRunningTitle
+          : (widget.entry == null ? app.backfillTitle : app.editRecord),
       busy: _busy,
       dirty: _values != _original,
       onClose: () => Navigator.pop(context),
@@ -498,45 +989,54 @@ class _EntryFormState extends State<EntryForm> {
               ),
             for (final (label, date, start) in [
               (app.startLabel, _start, true),
-              (app.endLabel, _end, false),
+              if (!_isRunning) (app.endLabel, _end, false),
             ])
-              RiverFormRow(
+              _DateTimeRow(
                 label: label,
-                value: '${app.yearDate(date)} ${app.clockTime(date)}',
-                onPressed: _busy ? null : () => _pickTime(start),
+                dateText: app.compactDate(date),
+                timeText: app.clockTime(date),
+                onPickDate: _busy ? null : () => _pickDate(start),
+                onPickTime: _busy ? null : () => _pickClockTime(start),
               ),
-            if (goals.isNotEmpty)
-              picker(
-                label: app.goal,
-                hint: app.optionalField,
-                value: goal?.title,
-                valueAccent: goal?.tint(context),
-                choices: [
+            picker(
+              label: app.goal,
+              hint: app.optionalField,
+              value: goal?.title,
+              valueAccent: goal?.tint(context),
+              choices: [
+                RiverFormChoice(
+                  app.noGoalOption,
+                  _goalId == null,
+                  () => setState(() {
+                    _goalId = null;
+                    _saveError = null;
+                  }),
+                ),
+                for (final item in goals)
                   RiverFormChoice(
-                    app.noGoalOption,
-                    _goalId == null,
+                    item.completedAt == null
+                        ? item.title
+                        : app.completedSuffix(item.title),
+                    item.id == _goalId,
                     () => setState(() {
-                      _goalId = null;
+                      _goalId = item.id;
                       _saveError = null;
                     }),
+                    accent: item.tint(context),
                   ),
-                  for (final item in goals)
-                    RiverFormChoice(
-                      item.completedAt == null
-                          ? item.title
-                          : app.completedSuffix(item.title),
-                      item.id == _goalId,
-                      () => setState(() {
-                        _goalId = item.id;
-                        _saveError = null;
-                      }),
-                      accent: item.tint(context),
-                    ),
-                ],
-              ),
+                RiverFormChoice(
+                  app.newGoalShort,
+                  false,
+                  _createGoal,
+                  icon: Icons.add_rounded,
+                ),
+              ],
+            ),
           ],
         ),
-        if (_end.isAfter(_start))
+        if (_isRunning)
+          Text(app.editRunningHint, style: riverMuted(context))
+        else if (_end.isAfter(_start))
           Text(
             app.durationLine(
               app.duration(_end.difference(_start).inSeconds),
@@ -551,6 +1051,112 @@ class _EntryFormState extends State<EntryForm> {
   }
 }
 
+class _DateTimeRow extends StatelessWidget {
+  const _DateTimeRow({
+    required this.label,
+    required this.dateText,
+    required this.timeText,
+    required this.onPickDate,
+    required this.onPickTime,
+  });
+
+  final String label, dateText, timeText;
+  final VoidCallback? onPickDate, onPickTime;
+
+  Widget _pill(
+    BuildContext context, {
+    required String text,
+    required String semanticsLabel,
+    required VoidCallback? onPressed,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final fill = colors.brightness == Brightness.dark
+        ? colors.surface.withValues(alpha: .55)
+        : colors.surfaceContainerLow;
+    return Semantics(
+      button: true,
+      label: semanticsLabel,
+      child: prism.PressSurface(
+        fill: fill,
+        shape: prism.AppShape.sm,
+        look: prism.PressLook.tint,
+        minimum: const BoxConstraints(minHeight: 34),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        onPressed: onPressed,
+        child: Text(
+          text,
+          style: riverListSubtitle(context).copyWith(
+            color: colors.onSurface,
+            fontWeight: FontWeight.w500,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final compact = MediaQuery.textScalerOf(context).scale(16) > 22;
+    final controls = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      alignment: WrapAlignment.end,
+      children: [
+        _pill(
+          context,
+          text: dateText,
+          semanticsLabel: '$label · ${app.changeDate}',
+          onPressed: onPickDate,
+        ),
+        _pill(
+          context,
+          text: timeText,
+          semanticsLabel: '$label · ${app.changeTime}',
+          onPressed: onPickTime,
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+                controls,
+              ],
+            )
+          : Row(
+              spacing: 12,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: controls,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
 Color _sheetChipFill(BuildContext context) {
   final colors = Theme.of(context).colorScheme;
   return colors.brightness == Brightness.dark
@@ -558,10 +1164,42 @@ Color _sheetChipFill(BuildContext context) {
       : colors.surfaceContainerHighest;
 }
 
+Widget _inlineAction(
+  BuildContext context, {
+  required String label,
+  required IconData icon,
+  required VoidCallback? onPressed,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  return prism.PressSurface(
+    fill: Colors.transparent,
+    shape: prism.AppShape.full,
+    look: prism.PressLook.tint,
+    minimum: const BoxConstraints(minHeight: 32),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    onPressed: onPressed,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Icon(icon, size: 16, color: colors.primary),
+        Text(
+          label,
+          style: riverMuted(context)?.copyWith(
+            color: colors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 Widget _sectionHeader(
   BuildContext context,
   String label, {
   String? trailing,
+  Widget? trailingWidget,
   bool emphasizeTrailing = false,
 }) {
   final colors = Theme.of(context).colorScheme;
@@ -573,7 +1211,9 @@ Widget _sectionHeader(
           style: riverMuted(context)?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
-      if (trailing != null)
+      if (trailingWidget != null)
+        trailingWidget
+      else if (trailing != null)
         Text(
           trailing,
           style: riverMuted(context)?.copyWith(
@@ -651,6 +1291,7 @@ Widget _choiceChip(
   required String label,
   required bool selected,
   Color? accent,
+  IconData? icon,
   required VoidCallback? onPressed,
 }) {
   final colors = Theme.of(context).colorScheme;
@@ -676,6 +1317,10 @@ Widget _choiceChip(
         children: [
           if (accent != null)
             riverColorDot(accent)
+          else if (icon != null)
+            ExcludeSemantics(
+              child: Icon(icon, size: 16, color: selected ? foreground : colors.primary),
+            )
           else if (selected)
             ExcludeSemantics(
               child: Icon(Icons.check_rounded, size: 16, color: foreground),
@@ -954,11 +1599,18 @@ class RiverFormRow extends StatelessWidget {
 
 /// One choice of a [RiverFormPicker].
 class RiverFormChoice {
-  const RiverFormChoice(this.label, this.selected, this.onPick, {this.accent});
+  const RiverFormChoice(
+    this.label,
+    this.selected,
+    this.onPick, {
+    this.accent,
+    this.icon,
+  });
   final String label;
   final bool selected;
   final VoidCallback onPick;
   final Color? accent;
+  final IconData? icon;
 }
 
 /// A row that unfolds its choices in place, keeping the label visible.
@@ -1002,6 +1654,7 @@ class _RiverFormPickerState extends State<RiverFormPicker> {
                     label: choice.label,
                     selected: choice.selected,
                     accent: choice.accent,
+                    icon: choice.icon,
                     onPressed: () {
                       choice.onPick();
                       setState(() => _open = false);

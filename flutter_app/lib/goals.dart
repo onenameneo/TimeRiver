@@ -74,7 +74,7 @@ class GoalsPage extends StatelessWidget {
                             width: 48,
                             height: 48,
                           ),
-                          onPressed: () => _showGoalForm(context, store),
+                          onPressed: () => showGoalForm(context, store),
                           child: const Icon(Icons.add_rounded),
                         ),
                       ),
@@ -110,7 +110,7 @@ class GoalsPage extends StatelessWidget {
                           label: completedCount == 0
                               ? app.addFirstGoal
                               : app.addGoal,
-                          onPressed: () => _showGoalForm(context, store),
+                          onPressed: () => showGoalForm(context, store),
                         ),
                       ],
                     ),
@@ -301,6 +301,43 @@ class GoalDetailPage extends StatefulWidget {
 class _GoalDetailPageState extends State<GoalDetailPage> {
   bool _updating = false;
 
+  Future<void> _startOrSwitchGoal(Goal goal) async {
+    final active = widget.store.active;
+    if (active != null) {
+      await showRiverForm(
+        context,
+        TimerStartForm(
+          store: widget.store,
+          draft: TimerDraft(),
+          switching: active,
+          initialGoalId: goal.id,
+        ),
+        height: 640,
+        detents: const [0.84],
+      );
+    } else {
+      await showRiverForm(
+        context,
+        TimerStartForm(
+          store: widget.store,
+          draft: TimerDraft(),
+          initialGoalId: goal.id,
+        ),
+        height: 580,
+        detents: const [0.76],
+      );
+    }
+  }
+
+  Future<void> _backfillForGoal(Goal goal) => showRiverForm(
+    context,
+    EntryForm(
+      store: widget.store,
+      date: DateTime.now(),
+      initialGoalId: goal.id,
+    ),
+  );
+
   Future<void> _toggleGoal() async {
     setState(() => _updating = true);
     try {
@@ -368,7 +405,7 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
           prism.TextButton(
             onPressed: _updating
                 ? null
-                : () => _showGoalForm(context, widget.store, goal),
+                : () => showGoalForm(context, widget.store, goal),
             child: Text(app.edit),
           ),
         ],
@@ -401,14 +438,68 @@ class _GoalDetailPageState extends State<GoalDetailPage> {
                           hasActive,
                           TimePeriod.day.span(DateTime.now()).total(matching),
                         ),
-                        if (goal.completedAt == null)
-                          riverButton(
-                            context,
-                            label: app.markComplete,
-                            icon: Icons.check_rounded,
-                            onPressed: _updating ? null : _toggleGoal,
-                          )
-                        else
+                        if (goal.completedAt == null) ...[
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 10,
+                            children: [
+                              if (!hasActive)
+                                Row(
+                                  spacing: 10,
+                                  children: [
+                                    Expanded(
+                                      flex: 6,
+                                      child: riverButton(
+                                        context,
+                                        label: widget.store.active == null
+                                            ? app.startTimer
+                                            : app.switchToGoal,
+                                        icon: widget.store.active == null
+                                            ? Icons.play_arrow_rounded
+                                            : Icons.swap_horiz_rounded,
+                                        expand: true,
+                                        onPressed: _updating
+                                            ? null
+                                            : () => _startOrSwitchGoal(goal),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 4,
+                                      child: riverButton(
+                                        context,
+                                        label: app.backfill,
+                                        icon: Icons.add_rounded,
+                                        tonal: true,
+                                        expand: true,
+                                        onPressed: _updating
+                                            ? null
+                                            : () => _backfillForGoal(goal),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else
+                                riverButton(
+                                  context,
+                                  label: app.backfill,
+                                  icon: Icons.add_rounded,
+                                  tonal: true,
+                                  expand: true,
+                                  onPressed: _updating
+                                      ? null
+                                      : () => _backfillForGoal(goal),
+                                ),
+                              riverButton(
+                                context,
+                                label: app.markComplete,
+                                icon: Icons.check_rounded,
+                                tonal: true,
+                                expand: true,
+                                onPressed: _updating ? null : _toggleGoal,
+                              ),
+                            ],
+                          ),
+                        ] else
                           riverButton(
                             context,
                             label: app.markActive,
@@ -657,9 +748,15 @@ Widget _goalLink(
   );
 }
 
-void _showGoalForm(BuildContext context, RiverStore store, [Goal? goal]) {
-  showRiverForm(context, _GoalForm(store: store, goal: goal), height: 620);
-}
+Future<String?> showGoalForm(
+  BuildContext context,
+  RiverStore store, [
+  Goal? goal,
+]) => showRiverForm<String>(
+  context,
+  _GoalForm(store: store, goal: goal),
+  height: 620,
+);
 
 class _GoalForm extends StatefulWidget {
   const _GoalForm({required this.store, required this.goal});
@@ -700,7 +797,7 @@ class _GoalFormState extends State<_GoalForm> {
       _failed = false;
     });
     try {
-      await widget.store.saveGoal(
+      final savedId = await widget.store.saveGoal(
         id: widget.goal?.id,
         title: _title.text.trim(),
         subtitle: _subtitle.text.trim(),
@@ -708,7 +805,7 @@ class _GoalFormState extends State<_GoalForm> {
         customRgb: _customRgb,
         dailyTargetMinutes: widget.goal?.dailyTargetMinutes ?? 120,
       );
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, savedId);
     } catch (_) {
       if (mounted) {
         setState(() {
