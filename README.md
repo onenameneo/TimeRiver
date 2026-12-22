@@ -19,7 +19,7 @@ No account, no sync, no network: every record stays in a local file on your devi
 - Start and stop a timer in one tap. Only one record can be running at a time.
 - Backfill a past record or edit the start and end time of any record.
 - Ten built-in categories with subcategories; add or rename your own.
-- Finish a running timer from the iOS Lock Screen / Dynamic Island or from the Android notification.
+- Finish a running timer from the iOS Lock Screen / Dynamic Island or from Android 16 Live Updates / notifications.
 
 **Review**
 
@@ -53,7 +53,7 @@ v0.1.0 is the first public preview, covering iOS and Android from the same Flutt
 
 - Flutter 3.50.1 / Dart 3.14.0
 - [`prism_ui 0.1.3`](https://pub.dev/packages/prism_ui) for the glass surfaces, navigation dock and motion
-- iOS 17+ with a WidgetKit Live Activity; Android system timer notification
+- iOS 17+ with a WidgetKit Live Activity; Android 16 Live Updates and system timer notification
 - Local JSON storage — no account, no server, no network access
 
 ## Getting started

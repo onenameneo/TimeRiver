@@ -19,7 +19,7 @@ Time River 是一款离线优先的时间记录与复盘应用，面向 iPhone�
 - 一键开始／结束计时，同一时间只允许一条记录。
 - 补记过去的时间，或编辑已有记录的起止时间。
 - 内置十个大类及子类，也可以自行添加、重命名。
-- iOS 可在锁屏／灵动岛结束计时，Android 可在系统通知中结束。
+- iOS 可在锁屏／灵动岛结束计时，Android 可在 Android 16 实时更新（Live Updates）或系统通知中结束。
 
 **复盘**
 
@@ -53,7 +53,7 @@ v0.1.0 是首个公开预览版，iOS 与 Android 共用同一套 Flutter 工程
 
 - Flutter 3.50.1 / Dart 3.14.0
 - [`prism_ui 0.1.3`](https://pub.dev/packages/prism_ui) 提供玻璃质感、导航底栏与动效
-- iOS 17+（WidgetKit 实时活动）、Android 系统计时通知
+- iOS 17+（WidgetKit 实时活动）、Android 16 实时更新（Live Updates）与系统计时通知
 - 本地 JSON 存储——无账号、无服务端、无网络访问
 
 ## 本地开发

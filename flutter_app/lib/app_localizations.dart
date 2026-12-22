@@ -41,6 +41,9 @@ class AppLocalizations {
   String get preferences => zh ? '偏好' : 'Preferences';
   String get language => zh ? '语言' : 'Language';
   String get appearance => zh ? '外观' : 'Appearance';
+  String get liveUpdates => zh ? '实时更新' : 'Live updates';
+  String get liveUpdatesOn => zh ? '已开启' : 'On';
+  String get liveUpdatesOff => zh ? '未开启' : 'Off';
   String get recordsSection => zh ? '记录管理' : 'Records';
   String get categories => zh ? '分类管理' : 'Categories';
   String get goals => zh ? '目标管理' : 'Goals';

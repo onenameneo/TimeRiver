@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/card_surface.dart' as prism show PressLook;
 import 'package:prism_ui/list_row.dart' as prism;
@@ -14,22 +18,87 @@ import 'record_forms.dart';
 import 'river_model.dart';
 import 'river_ui.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.store, required this.bottom});
 
   final RiverStore store;
   final double bottom;
 
   @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage>
+    with WidgetsBindingObserver {
+  static const _timerChannel = MethodChannel('timeriver/timer');
+
+  // Null means the current platform does not support Android Live Updates.
+  bool? _liveUpdatesEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshLiveUpdatesStatus());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshLiveUpdatesStatus());
+    }
+  }
+
+  Future<void> _refreshLiveUpdatesStatus() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final result = await _timerChannel.invokeMapMethod<String, Object?>(
+        'liveUpdatesStatus',
+      );
+      final enabled = switch (result) {
+        {'supported': true, 'enabled': final bool value} => value,
+        _ => null,
+      };
+      if (mounted && _liveUpdatesEnabled != enabled) {
+        setState(() => _liveUpdatesEnabled = enabled);
+      }
+    } on MissingPluginException {
+      if (mounted && _liveUpdatesEnabled != null) {
+        setState(() => _liveUpdatesEnabled = null);
+      }
+    } on PlatformException {
+      // Live Updates status is optional; keep the rest of Settings usable.
+    }
+  }
+
+  Future<void> _openLiveUpdatesSettings() async {
+    try {
+      await _timerChannel.invokeMethod<bool>('openLiveUpdatesSettings');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final store = widget.store;
+    final liveUpdatesEnabled = _liveUpdatesEnabled;
     return RiverPage(
       title: l10n.settings,
       showBack: false,
       child: ListenableBuilder(
         listenable: store,
         builder: (context, _) => _SettingsList(
-          bottom: bottom,
+          bottom: widget.bottom,
           children: [
             _GroupTitle(title: l10n.preferences),
             _Group(
@@ -58,6 +127,15 @@ class SettingsPage extends StatelessWidget {
                   onPressed: () =>
                       pushSecondaryPage(context, _Appearance(store)),
                 ),
+                if (liveUpdatesEnabled != null)
+                  _Row(
+                    title: l10n.liveUpdates,
+                    leading: const Icon(Icons.notifications_active_outlined),
+                    value: liveUpdatesEnabled
+                        ? l10n.liveUpdatesOn
+                        : l10n.liveUpdatesOff,
+                    onPressed: () => unawaited(_openLiveUpdatesSettings()),
+                  ),
               ],
             ),
             const SizedBox(height: 24),

@@ -620,4 +620,66 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'settings shows Android Live Updates status and opens system settings',
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 812);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final folder = Directory.systemTemp.createTempSync(
+        'time-river-live-updates-',
+      );
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final store = (await tester.runAsync(
+        () => RiverStore.open(File('${folder.path}/data.json')),
+      ))!;
+      addTearDown(store.dispose);
+
+      const channel = MethodChannel('timeriver/timer');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var enabled = false;
+      var opened = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'pendingStop':
+          case 'sync':
+            return null;
+          case 'liveUpdatesStatus':
+            return {'supported': true, 'enabled': enabled};
+          case 'openLiveUpdatesSettings':
+            opened = true;
+            return true;
+        }
+        throw MissingPluginException();
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(TimeRiverApp(store: store));
+      await tester.pump();
+
+      final dock = find.byType(prism.NavigationDock);
+      await tester.tap(find.descendant(of: dock, matching: find.text('设置')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('实时更新'), findsOneWidget);
+      expect(find.text('未开启'), findsOneWidget);
+
+      await tester.tap(find.text('实时更新'));
+      await tester.pump();
+      expect(opened, isTrue);
+
+      enabled = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('已开启'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

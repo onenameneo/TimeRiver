@@ -29,6 +29,8 @@ class MainActivity : FlutterActivity() {
                             if (timerState.ackStop(id)) timerState.pendingStop()?.let(notifyStopped)
                             result.success(null)
                         }
+                        "liveUpdatesStatus" -> result.success(TimerNotifications.liveUpdatesStatus(this))
+                        "openLiveUpdatesSettings" -> result.success(TimerNotifications.openLiveUpdatesSettings(this))
                         else -> result.notImplemented()
                     }
                 } catch (e: IllegalArgumentException) {
